@@ -126,6 +126,8 @@ def run_weekly_email(force: bool = False) -> int:
                 continue
             started = utcnow()
             try:
+                if not settings.smtp_host:
+                    raise RuntimeError("Email is not set up: FK_SMTP_HOST is empty")
                 filename, data = build_workbook(db, shop.id)
                 send_email(
                     owner.login,
