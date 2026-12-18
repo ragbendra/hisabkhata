@@ -430,6 +430,7 @@ def test_export_workbook_matches_app(owner):
 def test_weekly_email_job_sends_dated_file(owner, monkeypatch):
     from app import jobs
     sent = []
+    monkeypatch.setattr(jobs.settings, "smtp_host", "smtp.test")
     monkeypatch.setattr(jobs, "send_email", lambda to, subject, body, attachments=None: sent.append((to, subject, body, attachments)))
     make_customer(owner)
     assert jobs.run_weekly_email(force=True) == 1
