@@ -1,7 +1,9 @@
 """Open sign-up with a mobile number: send a code, check it, then create the shop.
-Off unless FK_MOBILE_SIGNUP=1. Nothing is created until the last step."""
+Off unless FK_MOBILE_SIGNUP=1 and SMS is set up (a provider, or the fixed first-users code).
+Nothing is created until the last step."""
 
 from datetime import timedelta
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -9,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .. import sms
 from ..config import settings
 from ..db import get_db
 from ..models import OtpCode, Shop, User, UserSession
@@ -24,8 +27,13 @@ router = APIRouter(prefix="/public/signup", tags=["signup"])
 TOKEN_MINUTES = 30  # time to finish steps 3 and 4 after the code was accepted
 
 
+def is_open() -> bool:
+    """Open only when switched on AND codes can be delivered: a sign-up page nobody can finish is worse than none."""
+    return settings.mobile_signup and sms.ready()
+
+
 def _open() -> None:
-    if not settings.mobile_signup:
+    if not is_open():
         raise HTTPException(404, "Sign-up is not open")
 
 
@@ -51,12 +59,13 @@ class CompleteIn(BaseModel):
     owner_name: str = Field(min_length=2, max_length=120)
     password: str = Field(min_length=8, max_length=200)
     address: str | None = Field(default=None, max_length=300)
+    trade: Literal["fruits", "general", "vegetables", "other"] | None = None
 
 
 @router.get("/status")
-def status():
+def status(db: Session = Depends(get_db)):
     """Lets the login page decide whether to show the 'sign up' link."""
-    return {"open": settings.mobile_signup}
+    return {"open": is_open(), "trial_days": all_settings(db)["trial_days"]}
 
 
 @router.post("/start")
@@ -96,6 +105,11 @@ def verify(body: VerifyIn, request: Request, db: Session = Depends(get_db)):
 @router.post("/complete", status_code=201)
 def complete(body: CompleteIn, request: Request, response: Response, db: Session = Depends(get_db)):
     _open()
+    ip = client_ip(request)
+    # Many phones on one mobile network share an address, so this is generous. It only stops a script
+    # from opening shops (and free trials) in bulk.
+    if limiter.blocked(f"signup-new:{ip}", 15, 86400):
+        raise too_many("Too many new shops from this connection today. Please contact Hisab support.")
     row = db.scalar(select(OtpCode).where(OtpCode.token_hash == hash_token(body.token)))
     now = utcnow()
     if row is None or row.consumed_at is not None or row.verified_at is None or aware(row.verified_at) + timedelta(minutes=TOKEN_MINUTES) < now:
@@ -106,6 +120,7 @@ def complete(body: CompleteIn, request: Request, response: Response, db: Session
     shop = Shop(
         name=body.shop_name.strip(),
         address=(body.address or "").strip() or None,
+        trade=body.trade,
         phone=mobile[4:],  # printed on bills; the owner can change it in Settings
         status="trial",
         access_until=now + timedelta(days=all_settings(db)["trial_days"]),
@@ -131,6 +146,7 @@ def complete(body: CompleteIn, request: Request, response: Response, db: Session
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "This number already has a Hisab login. Please log in.")
+    limiter.add(f"signup-new:{ip}", 86400)
     response.set_cookie(
         settings.cookie_name,
         token_value,
