@@ -108,7 +108,7 @@ def accept_invite(token: str, body: AcceptIn, request: Request, response: Respon
     email = (inv.email or body.email).strip().lower()  # an invite made for an email keeps that email
     if "@" not in email or "." not in email.split("@")[-1]:
         raise HTTPException(422, "Enter a valid email address")
-    if db.scalar(select(User).where(User.login == email)):
+    if db.scalar(select(User).where((User.login == email) | (User.email == email))):
         raise HTTPException(409, "That email already has a login")
     now = utcnow()
     shop = Shop(
@@ -125,6 +125,8 @@ def accept_invite(token: str, body: AcceptIn, request: Request, response: Respon
         shop_id=shop.id,
         name=body.owner_name.strip(),
         login=email,
+        email=email,
+        email_verified_at=now if inv.email else None,  # an invite was sent to this address, so it is already proven
         password_hash=hash_password(body.password),
         role="owner",
     )

@@ -1,3 +1,4 @@
+import logging
 from datetime import timedelta
 from uuid import UUID
 
@@ -11,14 +12,15 @@ from ..db import get_db
 from ..deps import current_user
 from ..devices import MAX_DEVICES, device_label, device_out, live_sessions
 from ..emailer import send_email
-from ..otp import normalize_mobile
+from ..identity import contact_email, find_login_user, find_owner_by_email, identity_key
 from ..models import PasswordReset, Shop, User, UserSession
 from ..ratelimit import client_ip, limiter, too_many
 from ..security_log import record
 from ..subscription import shop_state, subscription_payload
-from ..security import hash_password, hash_token, new_token, verify_password
+from ..security import dummy_verify, hash_password, hash_token, new_token, verify_password
 from ..timeutil import aware, utcnow
 
+log = logging.getLogger("hisab.auth")
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
@@ -50,21 +52,37 @@ def me_payload(user: User, db: Session) -> dict:
     }
 
 
+# Wrong-password limits. Three counters, so guessing is slowed from every side:
+#   this address on this account   8 in 15 minutes
+#   this account from anywhere     40 in an hour   (stops guessing spread over many addresses)
+#   this address on any account    60 in 15 minutes (stops one machine trying many accounts)
+LOGIN_PAIR = (8, 900)
+LOGIN_ACCOUNT = (40, 3600)
+LOGIN_ADDRESS = (60, 900)
+
+
 def _check_login(body: LoginIn, request: Request, db: Session) -> User:
-    """Right password, account on, shop not suspended. Wrong guesses are rate limited per address and login."""
-    key = f"login:{client_ip(request)}:{body.login.strip().lower()}"
-    if limiter.blocked(key, 8, 900):
+    """Right password, account on, shop not suspended. Wrong guesses are rate limited."""
+    ident = body.login.strip()[:200]
+    ip = client_ip(request)
+    who = identity_key(ident)
+    k_pair, k_acct, k_ip = f"login:{ip}:{who}", f"login-acct:{who}", f"login-ip:{ip}"
+    if limiter.blocked(k_pair, *LOGIN_PAIR) or limiter.blocked(k_ip, *LOGIN_ADDRESS):
         raise too_many("Too many wrong attempts. Wait 15 minutes.")
-    user = db.scalar(select(User).where(User.login == body.login.strip().lower()))
-    if user is None and (mobile := normalize_mobile(body.login)):  # a number typed without +977 also works
-        user = db.scalar(select(User).where(User.mobile == mobile))
+    if limiter.blocked(k_acct, *LOGIN_ACCOUNT):
+        raise too_many("Too many wrong attempts on this login. Wait an hour, or reset your password.")
+    user = find_login_user(db, ident)
+    if user is None:
+        dummy_verify(body.password)  # same time as a real check, so the answer does not tell which logins exist
     if user is None or user.disabled_at is not None or not verify_password(user.password_hash, body.password):
-        limiter.add(key, 900)
+        limiter.add(k_pair, LOGIN_PAIR[1])
+        limiter.add(k_acct, LOGIN_ACCOUNT[1])
+        limiter.add(k_ip, LOGIN_ADDRESS[1])
         why = "unknown login" if user is None else ("account disabled" if user.disabled_at is not None else "wrong password")
-        record(db, "login_failed", request, user=user, login=body.login.strip().lower(), detail=why)
+        record(db, "login_failed", request, user=user, login=ident.lower(), detail=why)
         db.commit()
         raise HTTPException(401, "Wrong login or password")
-    limiter.clear(key)
+    limiter.clear(k_pair)
     if shop_state(db.get(Shop, user.shop_id)) == "suspended":
         record(db, "login_failed", request, user=user, detail="shop suspended")
         db.commit()
@@ -165,10 +183,18 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
 
 
 @router.post("/reset")
-def request_reset(body: ResetIn, db: Session = Depends(get_db)):
-    """Emails a reset link to the owner. Always answers ok, so it does not reveal which emails exist."""
-    user = db.scalar(select(User).where(User.login == body.email.strip().lower(), User.role == "owner"))
-    if user and user.disabled_at is None:
+def request_reset(body: ResetIn, request: Request, db: Session = Depends(get_db)):
+    """Emails a reset link to the owner. Always answers ok, so it does not reveal which emails exist.
+    Limited per address, per email and per minute, so it cannot be used to flood someone's inbox."""
+    email = body.email.strip().lower()[:200]
+    ip = client_ip(request)
+    if limiter.blocked(f"rse-ip:{ip}", 10, 3600) or limiter.blocked(f"rse:{email}", 3, 3600) or limiter.blocked(f"rse-gap:{email}", 1, 60):
+        raise too_many("Too many reset requests. Please try again in an hour.")
+    for key, window in ((f"rse-ip:{ip}", 3600), (f"rse:{email}", 3600), (f"rse-gap:{email}", 60)):
+        limiter.add(key, window)
+    user = find_owner_by_email(db, email)
+    to = contact_email(user)
+    if user and user.disabled_at is None and to:
         token = new_token()
         db.add(
             PasswordReset(
@@ -179,16 +205,23 @@ def request_reset(body: ResetIn, db: Session = Depends(get_db)):
         )
         db.commit()
         link = f"{settings.app_base_url}/reset?token={token}"
-        send_email(
-            user.login,
-            "Hisab password reset",
-            f"Open this link to choose a new password (valid {settings.reset_minutes} minutes):\n\n{link}\n",
-        )
+        try:
+            send_email(
+                to,
+                "Hisab password reset",
+                f"Open this link to choose a new password (valid {settings.reset_minutes} minutes):\n\n{link}\n",
+            )
+        except Exception:  # the answer must not change, or it would show which emails exist
+            log.exception("could not send the reset email")
     return {"ok": True}
 
 
 @router.post("/reset/confirm")
-def confirm_reset(body: ResetConfirmIn, db: Session = Depends(get_db)):
+def confirm_reset(body: ResetConfirmIn, request: Request, db: Session = Depends(get_db)):
+    key = f"rsc-try:{client_ip(request)}"
+    if limiter.blocked(key, 30, 3600):
+        raise too_many()
+    limiter.add(key, 3600)
     pr = db.scalar(select(PasswordReset).where(PasswordReset.token_hash == hash_token(body.token)))
     if pr is None or pr.used_at is not None or aware(pr.expires_at) < utcnow():
         raise HTTPException(400, "This reset link is not valid any more")

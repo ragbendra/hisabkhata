@@ -64,6 +64,7 @@ class Shop(Base):
     name: Mapped[str] = mapped_column(String(200))
     address: Mapped[str | None] = mapped_column(String(300), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    trade: Mapped[str | None] = mapped_column(String(20), nullable=True)  # what the shop sells, from sign-up
     date_system: Mapped[str] = mapped_column(String(2), default="bs", server_default="bs")
     track_crates: Mapped[bool] = mapped_column(Boolean, default=False, server_default=expression.false())
     next_bill_no: Mapped[int] = mapped_column(Integer, default=1)
@@ -85,6 +86,10 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(120))
     login: Mapped[str] = mapped_column(String(200), unique=True)  # owner: email, helper: short name
     mobile: Mapped[str | None] = mapped_column(String(20), unique=True, nullable=True)  # +977XXXXXXXXXX, optional second login
+    # Optional second login and the address for backups and reset links. Always lower case. It only counts once
+    # confirmed (email_verified_at), except the owner address a shop was invited with, which was confirmed by the invite.
+    email: Mapped[str | None] = mapped_column(String(200), unique=True, nullable=True)
+    email_verified_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     password_hash: Mapped[str] = mapped_column(String(300))
     role: Mapped[str] = mapped_column(String(10))  # owner | helper
     disabled_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
@@ -117,12 +122,36 @@ class PasswordReset(Base):
     used_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
+class EmailVerification(Base):
+    """A link sent to an address an owner wants to add. Opening it confirms the address."""
+
+    __tablename__ = "email_verifications"
+    id: Mapped[uuid.UUID] = pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    email: Mapped[str] = mapped_column(String(200))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    used_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class RateHit(Base):
+    """One counted attempt for the rate limiter (app/ratelimit.py). In the database, so all workers and restarts share it."""
+
+    __tablename__ = "rate_hits"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    key: Mapped[str] = mapped_column(String(200))
+    at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    __table_args__ = (Index("ix_rate_hits_key_at", "key", "at"),)
+
+
 class OtpCode(Base):
-    """A code sent by SMS for sign-up. After the right code it also holds a one-time token for the next steps."""
+    """A code sent by SMS (sign-up, password reset, adding a mobile number). After the right sign-up code it also holds a one-time token for the next steps."""
 
     __tablename__ = "otp_codes"
     id: Mapped[uuid.UUID] = pk()
     mobile: Mapped[str] = mapped_column(String(20), index=True)
+    purpose: Mapped[str] = mapped_column(String(10), default="signup", server_default="signup")  # signup | reset | mobile
     code_hash: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
