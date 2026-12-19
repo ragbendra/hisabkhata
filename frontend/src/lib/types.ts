@@ -149,6 +149,11 @@ export interface Settings {
   backup_email_day?: number;
   backup_email_time?: string;
   owner_email?: string | null;
+  mobile?: string | null;
+  email?: string | null;
+  email_verified?: boolean;
+  email_enabled?: boolean;
+  sms_ready?: boolean;
 }
 
 export interface FruitName {

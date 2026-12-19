@@ -68,6 +68,14 @@ export async function flushOutbox(): Promise<void> {
           queryClient.invalidateQueries({ queryKey: ["me"] });
           break;
         }
+        if (e instanceof ApiError && e.status === 402) {
+          // The subscription has ended. The entry is not wrong, so it must not be marked as refused or lost:
+          // it waits on this phone and goes through when the account is active again. Every later entry would get
+          // the same answer, so stop here and refresh the account state (the banner explains it).
+          await db.outbox.update(row.id, { sending: false, attempts: row.attempts + 1 });
+          queryClient.invalidateQueries({ queryKey: ["me"] });
+          break;
+        }
         if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) {
           await db.outbox.update(row.id, { sending: false, failed: true, error: e.message });
           continue;

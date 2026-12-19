@@ -33,7 +33,8 @@ export default function RequestAccessPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-4 py-6">
+    <div className="fixed inset-0 overflow-y-auto overscroll-none bg-bg">
+    <div className="mx-auto flex min-h-full max-w-sm flex-col justify-center px-4 py-3">
       <div className="mb-4 flex items-center justify-between">
         <div>
           <h1 className="font-serif text-3xl font-semibold text-brand">{t("appName")}</h1>
@@ -85,6 +86,7 @@ export default function RequestAccessPage() {
         )}
       </div>
     </div>
+    </div>
   );
 }
 
@@ -94,7 +96,7 @@ export function RequestAccessLink() {
   const q = useQuery({ queryKey: ["public-status"], queryFn: () => api<{ requests_open: boolean }>("/public/status"), retry: false, staleTime: 300_000 });
   if (!q.data?.requests_open) return null;
   return (
-    <Link to="/request-access" className="mt-1 block min-h-touch w-full text-center text-sm text-brand underline">
+    <Link to="/request-access" className="btn mt-1 w-full bg-tint font-semibold text-brand ring-1 ring-brand hover:bg-paper2">
       {t("wantToTry", { defaultValue: "New here? Request access" })}
     </Link>
   );

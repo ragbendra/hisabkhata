@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import DevicePicker from "../components/DevicePicker";
 import { LangToggle } from "../components/Layout";
 import PasswordInput from "../components/PasswordInput";
+import SmsResetForm from "../components/SmsResetForm";
 import { api, ApiError } from "../lib/api";
 import { queryClient } from "../lib/queryClient";
 import { flushOutbox } from "../lib/sync";
@@ -12,7 +14,8 @@ import { RequestAccessLink } from "./RequestAccess";
 function Shell({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation();
   return (
-    <div className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-4">
+    <div className="fixed inset-0 overflow-y-auto overscroll-none bg-bg">
+    <div className="mx-auto flex min-h-full max-w-sm flex-col justify-center px-4 py-3">
       <div className="mb-4 flex items-center justify-between">
         <div>
           <h1 className="font-serif text-3xl font-semibold text-brand">{t("appName")}</h1>
@@ -23,6 +26,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
       <div className="card">{children}</div>
+    </div>
     </div>
   );
 }
@@ -36,6 +40,8 @@ export default function LoginPage({ offlineNotice }: { offlineNotice?: string })
   const [forgot, setForgot] = useState(false);
   const [sent, setSent] = useState(false);
   const [pick, setPick] = useState(false); // this login is already on 3 devices
+  const [smsReset, setSmsReset] = useState(false);
+  const signup = useQuery({ queryKey: ["signup-status"], queryFn: () => api<{ open: boolean }>("/public/signup/status"), retry: false, staleTime: 300_000 });
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -43,8 +49,15 @@ export default function LoginPage({ offlineNotice }: { offlineNotice?: string })
     setError(null);
     try {
       if (forgot) {
-        await api("/auth/reset", { body: { email: login } });
-        setSent(true);
+        const id = login.trim();
+        if (id.includes("@")) {
+          await api("/auth/reset", { body: { email: id } });
+          setSent(true);
+        } else if (/^[+\d\s()-]{10,18}$/.test(id)) {
+          setSmsReset(true); // a mobile number: the code is asked for on the next screen
+        } else {
+          setError(t("resetNeedsContact"));
+        }
       } else {
         await api("/auth/login", { body: { login, password } });
         await queryClient.invalidateQueries();
@@ -74,14 +87,17 @@ export default function LoginPage({ offlineNotice }: { offlineNotice?: string })
             void flushOutbox();
           }}
         />
+      ) : smsReset ? (
+        <SmsResetForm initialMobile={login} onBack={() => { setSmsReset(false); setForgot(false); }} />
       ) : (
       <form onSubmit={submit} className="space-y-3">
         <h2 className="text-lg font-semibold">{forgot ? t("resetTitle") : t("signIn")}</h2>
         <div>
           <label className="label" htmlFor="login">
-            {forgot ? t("ownerEmail") : t("loginName")}
+            {forgot ? t("resetIdLabel") : t("loginId")}
           </label>
-          <input id="login" className="field" autoCapitalize="none" autoComplete="username" value={login} onChange={(e) => setLogin(e.target.value)} required />
+          <input id="login" className="field" type="text" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username" value={login} onChange={(e) => setLogin(e.target.value)} required />
+          {!forgot && <p className="muted mt-1 text-xs">{t("loginIdHelp")}</p>}
         </div>
         {!forgot && (
           <div>
@@ -98,12 +114,20 @@ export default function LoginPage({ offlineNotice }: { offlineNotice?: string })
         )}
         {sent && <p className="text-sm text-recv">{t("resetSent")}</p>}
         <button className="btn-primary w-full" disabled={busy}>
-          {forgot ? t("sendResetLink") : t("signIn")}
+          {forgot ? t("resetContinue") : t("signIn")}
         </button>
         <button type="button" className="min-h-touch w-full text-sm text-brand underline" onClick={() => { setForgot(!forgot); setSent(false); setError(null); }}>
           {forgot ? t("backToSignIn") : t("forgotPassword")}
         </button>
-        {!forgot && <RequestAccessLink />}
+        {forgot && <p className="muted text-xs">{t("resetHelperNote")}</p>}
+        {!forgot &&
+          (signup.data?.open ? (
+            <Link to="/signup" className="btn mt-1 w-full bg-tint font-semibold text-brand ring-1 ring-brand hover:bg-paper2">
+              {t("suLink")}
+            </Link>
+          ) : (
+            <RequestAccessLink />
+          ))}
       </form>
       )}
     </Shell>

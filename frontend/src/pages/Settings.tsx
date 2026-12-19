@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import DeleteHelperButton from "../components/DeleteHelperButton";
 import DevicesList from "../components/DevicesList";
 import FeedbackForm from "../components/FeedbackForm";
+import LoginContactForm from "../components/LoginContactForm";
 import PasswordInput from "../components/PasswordInput";
 import ShopProfileForm from "../components/ShopProfileForm";
 import { ConfirmButton, Section, Spinner } from "../components/ui";
@@ -113,6 +114,10 @@ export default function SettingsPage() {
       </Section>
 
       <ShopProfileForm />
+
+      <Section title={t("lcTitle")}>
+        <LoginContactForm s={s} />
+      </Section>
 
       <Section title={t("language")}>
         <div className="flex gap-2">

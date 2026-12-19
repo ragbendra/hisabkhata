@@ -15,6 +15,8 @@ import { useMe } from "./lib/queries";
 const AdminApp = lazy(() => import("./pages/admin/AdminApp"));
 const RequestAccessPage = lazy(() => import("./pages/RequestAccess"));
 const JoinPage = lazy(() => import("./pages/Join"));
+const SignUpPage = lazy(() => import("./pages/SignUp"));
+const VerifyEmailPage = lazy(() => import("./pages/VerifyEmail"));
 const ArchivedPage = lazy(() => import("./pages/Archived"));
 
 export default function App() {
@@ -40,6 +42,8 @@ export default function App() {
           <Route path="/reset" element={<ResetPage />} />
           <Route path="/request-access" element={<RequestAccessPage />} />
           <Route path="/join" element={<JoinPage />} />
+          <Route path="/signup" element={<SignUpPage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route path="*" element={<LoginPage offlineNotice={unreachable ? t("offlineLogin") : undefined} />} />
         </Routes>
       </Suspense>
@@ -50,6 +54,7 @@ export default function App() {
   return (
     <Suspense fallback={<Spinner />}>
       <Routes>
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route element={<Layout />}>
           <Route path="/" element={<KhataPage />} />
           <Route path="/entry" element={<NewEntryPage />} />

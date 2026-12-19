@@ -69,7 +69,11 @@ export default function KhataPage() {
       {waiting.length > 0 && (
         <div role="status" className={`card mb-3 ${stuck ? "bg-owedtint" : "bg-warntint"}`}>
           <div className="font-medium">{t("waitingCount", { n: f.digits(waiting.length) })}</div>
-          {stuck && <div className="mt-1 text-sm font-semibold text-owed">{t("waitingTooLong")}</div>}
+          {(me as unknown as { subscription?: { read_only?: boolean } }).subscription?.read_only ? (
+            <div className="mt-1 text-sm font-semibold text-owed">{t("syncWaiting")}</div>
+          ) : (
+            stuck && <div className="mt-1 text-sm font-semibold text-owed">{t("waitingTooLong")}</div>
+          )}
           <button className="btn-secondary mt-2" onClick={() => void flushOutbox()}>
             {t("sendNow")}
           </button>

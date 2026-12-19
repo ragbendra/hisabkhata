@@ -41,9 +41,11 @@ export default function JoinPage() {
     </div>
   );
   const wrap = (body: React.ReactNode) => (
-    <div className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-4 py-6">
+    <div className="fixed inset-0 overflow-y-auto overscroll-none bg-bg">
+    <div className="mx-auto flex min-h-full max-w-sm flex-col justify-center px-4 py-3">
       {header}
       <div className="card">{body}</div>
+    </div>
     </div>
   );
 
