@@ -89,6 +89,10 @@ def build_workbook(db: Session, shop_id) -> tuple[str, bytes]:
         )
 
     for sheet in wb.worksheets:
+        for row in sheet.iter_rows():
+            for cell in row:  # stop typed text from running as a formula when opened in Excel
+                if isinstance(cell.value, str) and cell.value[:1] in ("=", "+", "-", "@"):
+                    cell.value = "'" + cell.value
         for col in sheet.columns:
             width = max((len(str(c.value)) for c in col if c.value is not None), default=8)
             sheet.column_dimensions[col[0].column_letter].width = min(max(width + 2, 10), 40)
