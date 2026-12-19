@@ -29,6 +29,7 @@ from .routers import (
     khata,
     public,
     reports,
+    signup,
 )
 from .routers import settings as settings_router
 from .routers import users
@@ -91,7 +92,7 @@ async def require_app_header(request: Request, call_next):
 api = APIRouter(prefix="/api")
 for module in (
     auth, users, entries, customers, corrections, fruit_names, khata, reports, settings_router, export,
-    bills, admin, admin_security, public, feedback,
+    bills, admin, admin_security, public, feedback, signup,
 ):
     api.include_router(module.router)
 

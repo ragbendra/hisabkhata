@@ -48,6 +48,13 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from: str = "Hisab <no-reply@example.com>"
 
+    # Open sign-up with the mobile number. Off unless FK_MOBILE_SIGNUP=1.
+    mobile_signup: bool = False
+    # Testing only: when set, this code is accepted instead of a real SMS code, and no SMS is sent.
+    # Leave empty once an SMS provider is connected.
+    otp_dev_code: str = ""
+    otp_minutes: int = 10
+
     # Backups
     backup_dir: str = "./backups"
     backup_keep_days: int = 30

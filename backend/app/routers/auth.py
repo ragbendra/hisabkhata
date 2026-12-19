@@ -11,6 +11,7 @@ from ..db import get_db
 from ..deps import current_user
 from ..devices import MAX_DEVICES, device_label, device_out, live_sessions
 from ..emailer import send_email
+from ..otp import normalize_mobile
 from ..models import PasswordReset, Shop, User, UserSession
 from ..ratelimit import client_ip, limiter, too_many
 from ..security_log import record
@@ -55,6 +56,8 @@ def _check_login(body: LoginIn, request: Request, db: Session) -> User:
     if limiter.blocked(key, 8, 900):
         raise too_many("Too many wrong attempts. Wait 15 minutes.")
     user = db.scalar(select(User).where(User.login == body.login.strip().lower()))
+    if user is None and (mobile := normalize_mobile(body.login)):  # a number typed without +977 also works
+        user = db.scalar(select(User).where(User.mobile == mobile))
     if user is None or user.disabled_at is not None or not verify_password(user.password_hash, body.password):
         limiter.add(key, 900)
         why = "unknown login" if user is None else ("account disabled" if user.disabled_at is not None else "wrong password")

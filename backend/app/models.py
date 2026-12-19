@@ -84,6 +84,7 @@ class User(Base):
     shop_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shops.id"), index=True)
     name: Mapped[str] = mapped_column(String(120))
     login: Mapped[str] = mapped_column(String(200), unique=True)  # owner: email, helper: short name
+    mobile: Mapped[str | None] = mapped_column(String(20), unique=True, nullable=True)  # +977XXXXXXXXXX, optional second login
     password_hash: Mapped[str] = mapped_column(String(300))
     role: Mapped[str] = mapped_column(String(10))  # owner | helper
     disabled_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
@@ -114,6 +115,21 @@ class PasswordReset(Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
     used_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class OtpCode(Base):
+    """A code sent by SMS for sign-up. After the right code it also holds a one-time token for the next steps."""
+
+    __tablename__ = "otp_codes"
+    id: Mapped[uuid.UUID] = pk()
+    mobile: Mapped[str] = mapped_column(String(20), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    verified_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    token_hash: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    consumed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
 class Customer(Base):
