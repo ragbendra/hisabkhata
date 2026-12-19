@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from . import sms
 from .config import settings
 from .db import get_db
 from .jobs import run_weekly_email
@@ -30,6 +31,8 @@ from .routers import (
     public,
     reports,
     signup,
+    sms_reset,
+    account,
 )
 from .routers import settings as settings_router
 from .routers import users
@@ -46,6 +49,7 @@ async def lifespan(app: FastAPI):
     off, for example when a separate cron job is used instead or on a second instance.
     """
     scheduler = None
+    sms.startup_report()
     if os.environ.get("FK_RUN_SCHEDULER", "1") != "0":
         scheduler = BackgroundScheduler(timezone="UTC")
         scheduler.add_job(
@@ -92,7 +96,7 @@ async def require_app_header(request: Request, call_next):
 api = APIRouter(prefix="/api")
 for module in (
     auth, users, entries, customers, corrections, fruit_names, khata, reports, settings_router, export,
-    bills, admin, admin_security, public, feedback, signup,
+    bills, admin, admin_security, public, feedback, signup, sms_reset, account,
 ):
     api.include_router(module.router)
 

@@ -19,6 +19,7 @@ from ..db import get_db
 from ..deps import current_admin
 from ..emailer import send_email
 from ..ledger import audit, bulk_state
+from ..identity import contact_email
 from ..models import (
     AccessRequest,
     AdminSession,
@@ -170,7 +171,7 @@ def _shop_row(db: Session, s: Shop, counts: dict) -> dict:
         "id": str(s.id),
         "name": s.name,
         "owner_name": owner.name if owner else None,
-        "owner_email": owner.login if owner else None,
+        "owner_email": contact_email(owner),
         "status": s.status,
         "created_at": aware(s.created_at).isoformat() if s.created_at else None,
         "last_activity": la.isoformat() if la else None,
@@ -355,10 +356,11 @@ def reset_owner_password(shop_id: UUID, admin: PlatformAdmin = Depends(current_a
     db.commit()
     link = f"{settings.app_base_url}/reset?token={token}"
     emailed = False
-    if "@" in owner.login:
+    target = contact_email(owner)
+    if target:
         try:
             send_email(
-                owner.login,
+                target,
                 "Hisab password reset",
                 f"Open this link to choose a new password (valid {settings.reset_minutes} minutes):\n\n{link}\n",
             )

@@ -23,6 +23,7 @@ from .db import SessionLocal
 from .emailer import send_email
 from .export import build_workbook
 from .ledger import bulk_state
+from .identity import contact_email
 from .models import BackupRun, Customer, Shop, User
 from .timeutil import NPT, utcnow
 
@@ -36,10 +37,13 @@ def _owners(db: Session) -> list[User]:
 
 def warn_owners(db: Session, subject: str, text: str) -> None:
     for o in _owners(db):
+        to = contact_email(o)
+        if to is None:
+            continue  # a mobile-only owner has no email to warn
         try:
-            send_email(o.login, f"Hisab warning: {subject}", text)
+            send_email(to, f"Hisab warning: {subject}", text)
         except Exception:  # a failing warning must not hide the original failure
-            log.exception("Could not send warning email to %s", o.login)
+            log.exception("Could not send warning email to %s", to)
 
 
 def _record(db: Session, kind: str, ok: bool, detail: str, started) -> None:
@@ -125,12 +129,17 @@ def run_weekly_email(force: bool = False) -> int:
             if owner is None:
                 continue
             started = utcnow()
+            target = contact_email(owner)
+            if target is None:
+                if force:
+                    _record(db, "email", False, f"Shop {shop.name}: owner has no email address", started)
+                continue
             try:
                 if not settings.smtp_host:
                     raise RuntimeError("Email is not set up: FK_SMTP_HOST is empty")
                 filename, data = build_workbook(db, shop.id)
                 send_email(
-                    owner.login,
+                    target,
                     f"Hisab backup {now.date().isoformat()}",
                     "Attached is the full Hisab workbook (Balances, Sales, Payments).\n\n"
                     "This file is a complete snapshot. The newest file replaces the older ones, "

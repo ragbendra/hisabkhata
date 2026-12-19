@@ -7,6 +7,9 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import current_user, owner_only
+from .. import sms
+from ..config import settings as app_settings
+from ..identity import contact_email
 from ..models import Shop, User
 
 router = APIRouter(prefix="/settings", tags=["settings"])
@@ -30,7 +33,12 @@ def payload(shop: Shop, user: User, db: Session) -> dict:
         data |= {
             "backup_email_day": shop.backup_email_day,
             "backup_email_time": shop.backup_email_time,
-            "owner_email": owner.login if owner else None,
+            "owner_email": contact_email(owner),
+            "mobile": owner.mobile if owner else None,
+            "email": owner.email if owner else None,
+            "email_verified": bool(owner and owner.email and owner.email_verified_at),
+            "email_enabled": bool(app_settings.smtp_host),
+            "sms_ready": sms.ready(),
         }
     return data
 
