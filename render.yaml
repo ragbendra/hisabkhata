@@ -29,5 +29,16 @@ services:
         value: "/app/frontend/dist"
       - key: WEB_CONCURRENCY
         value: "2"
+      # Sign-up and SMS (see docs/launch-auth.md). Set the values in the Render dashboard.
+      - key: FK_MOBILE_SIGNUP
+        sync: false
+      - key: FK_OTP_DEV_CODE
+        sync: false
+      - key: FK_SMS_PROVIDER
+        sync: false
+      - key: FK_SMS_TOKEN
+        sync: false
+      - key: FK_SMS_SENDER
+        sync: false
 
 
