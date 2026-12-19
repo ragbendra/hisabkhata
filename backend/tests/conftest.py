@@ -49,9 +49,9 @@ class Api:
 def fresh_db():
     from app.ratelimit import limiter
 
-    limiter.reset()
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
+    limiter.reset()
     with SessionLocal() as db:
         shop = Shop(name="Test Fruits")
         db.add(shop)
