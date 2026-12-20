@@ -58,6 +58,47 @@ interface Me {
   subscription: { access_until: string | null };
 }
 
+/*
+ * The wizard is remembered in this tab for a short while (never the password), so a back press, a refresh or a phone call
+ * in the middle does not send the person back to the start or ask for a new SMS code.
+ * - a code that was sent is reusable for 9 minutes (the server keeps it 10),
+ * - a code that was accepted is reusable for 28 minutes (the server keeps the sign-up ticket 30).
+ */
+const KEY = "hisab-signup";
+const RESEND_S = 30; // matches the server: one code per number per 30 seconds
+const CODE_MS = 9 * 60_000;
+const TICKET_MS = 28 * 60_000;
+interface Saved {
+  step: number;
+  mobile: string;
+  full: string;
+  sentAt: number;
+  verified: { token: string; code: string } | null;
+  verifiedAt: number;
+  waitUntil: number;
+  shop: string;
+  owner: string;
+  trade: Trade;
+}
+const fresh = (at: number, ms: number) => at > 0 && Date.now() - at < ms;
+function loadSaved(): Partial<Saved> {
+  try {
+    const raw = sessionStorage.getItem(KEY);
+    if (!raw) return {};
+    const o = JSON.parse(raw) as Saved;
+    const ticket = !!o.verified && fresh(o.verifiedAt, TICKET_MS);
+    const pending = !ticket && fresh(o.sentAt, CODE_MS) && !!o.full;
+    if (!ticket && !pending) return { mobile: typeof o.mobile === "string" ? o.mobile : "" };
+    return {
+      ...o,
+      verified: ticket ? o.verified : null,
+      step: ticket ? Math.min(Math.max(o.step, 3), 4) : 2,
+    };
+  } catch {
+    return {};
+  }
+}
+
 export default function SignUpPage() {
   const { t, i18n } = useTranslation();
   const nav = useNavigate();
@@ -65,24 +106,37 @@ export default function SignUpPage() {
   const status = useQuery({ queryKey: ["signup-status"], queryFn: () => api<SignupStatus>("/public/signup/status"), retry: false, staleTime: 300_000 });
   const trialDays = status.data?.trial_days ?? 14;
 
-  const [step, setStep] = useState(1); // 1 number, 2 code, 3 shop, 4 password, 5 ready
-  const [mobile, setMobile] = useState("");
-  const [full, setFull] = useState(""); // +977XXXXXXXXXX, as the server read it
-  const [digits, setDigits] = useState<string[]>(["", "", "", "", "", ""]);
-  const [verified, setVerified] = useState<{ token: string; code: string } | null>(null);
-  const [shop, setShop] = useState("");
-  const [owner, setOwner] = useState("");
-  const [trade, setTrade] = useState<Trade>("fruits");
+  const [saved] = useState(loadSaved);
+  const [step, setStep] = useState(saved.step ?? 1); // 1 number, 2 code, 3 shop, 4 password, 5 ready
+  const [mobile, setMobile] = useState(saved.mobile ?? "");
+  const [full, setFull] = useState(saved.full ?? ""); // +977XXXXXXXXXX, as the server read it
+  const [digits, setDigits] = useState<string[]>(() => (saved.verified?.code?.length === 6 ? saved.verified.code.split("") : ["", "", "", "", "", ""]));
+  const [verified, setVerified] = useState<{ token: string; code: string } | null>(saved.verified ?? null);
+  const [sentAt, setSentAt] = useState(saved.sentAt ?? 0);
+  const [verifiedAt, setVerifiedAt] = useState(saved.verifiedAt ?? 0);
+  const [waitUntil, setWaitUntil] = useState(saved.waitUntil ?? 0);
+  const [shop, setShop] = useState(saved.shop ?? "");
+  const [owner, setOwner] = useState(saved.owner ?? "");
+  const [trade, setTrade] = useState<Trade>(saved.trade ?? "fruits");
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
   const [show1, setShow1] = useState(false);
   const [show2, setShow2] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [wait, setWait] = useState(0);
+  const [wait, setWait] = useState(Math.max(0, Math.ceil(((saved.waitUntil ?? 0) - Date.now()) / 1000)));
   const [ready, setReady] = useState<{ shop: string; days: number } | null>(null);
   const boxes = useRef<(HTMLInputElement | null)[]>([]);
   const code = digits.join("");
+
+  useEffect(() => {
+    try {
+      if (step === 5) sessionStorage.removeItem(KEY);
+      else sessionStorage.setItem(KEY, JSON.stringify({ step, mobile, full, sentAt, verified, verifiedAt, waitUntil, shop, owner, trade }));
+    } catch {
+      /* private mode: the wizard just forgets, as before */
+    }
+  }, [step, mobile, full, sentAt, verified, verifiedAt, waitUntil, shop, owner, trade]);
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -102,14 +156,26 @@ export default function SignUpPage() {
     }
   }
 
-  const sendCode = () =>
+  // force = the person asked for a new code ("Send again"); otherwise a code that is still valid for this number is reused
+  const sendCode = (force = false) =>
     run(async () => {
+      const same = full !== "" && full.slice(4) === mobile;
+      if (!force && same && verified && fresh(verifiedAt, TICKET_MS)) {
+        setStep(3); // this number was already confirmed a moment ago
+        return;
+      }
+      if (!force && same && !verified && fresh(sentAt, CODE_MS)) {
+        setStep(2); // the code sent a moment ago still works
+        return;
+      }
       const r = await api<{ mobile: string }>("/public/signup/start", { body: { mobile } });
       if (r.mobile !== full) setVerified(null);
       setFull(r.mobile);
       setDigits(["", "", "", "", "", ""]);
+      setSentAt(Date.now());
+      setWaitUntil(Date.now() + RESEND_S * 1000);
       setStep(2);
-      setWait(60);
+      setWait(RESEND_S);
     });
 
   const verify = () =>
@@ -120,6 +186,7 @@ export default function SignUpPage() {
       }
       const r = await api<{ token: string }>("/public/signup/verify", { body: { mobile: full, code } });
       setVerified({ token: r.token, code });
+      setVerifiedAt(Date.now());
       setStep(3);
     });
 
@@ -170,6 +237,8 @@ export default function SignUpPage() {
   const goBack = () => {
     setErr(null);
     if (step === 1) nav("/");
+    // the code was already accepted: there is nothing to enter again, so go back to the number (its "Send code" returns here at once)
+    else if (step === 3 && verified && fresh(verifiedAt, TICKET_MS)) setStep(1);
     else setStep(step - 1);
   };
 
@@ -290,7 +359,7 @@ export default function SignUpPage() {
                   {wait > 0 ? (
                     <span className="text-[13px] tabular-nums text-muted">{t("suResendIn", { s: wait })}</span>
                   ) : (
-                    <button type="button" disabled={busy} className="text-[13px] font-semibold text-brand underline underline-offset-2" onClick={() => void sendCode()}>
+                    <button type="button" disabled={busy} className="text-[13px] font-semibold text-brand underline underline-offset-2" onClick={() => void sendCode(true)}>
                       {t("suResend")}
                     </button>
                   )}

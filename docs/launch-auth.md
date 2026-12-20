@@ -68,7 +68,8 @@ Backups, backup warnings and reset links go to the owner's confirmed email. A mo
 | Login: wrong tries, one address, any login | 60 / 15 min |
 | Email reset link | 10/h per address, 3/h per email, 1 per minute |
 | Reset confirm | 30 / hour per address |
-| Sign-up / SMS reset codes | per address, per number, 1 per minute per number, plus the daily SMS cap |
+| Sign-up codes | 10/h per address, 5/h per number, 1 per 30 s per number, plus the daily SMS cap |
+| SMS reset codes | 10/h per address, 5/h per number, 1 per minute per number |
 | New shops from one address | 15 / day |
 | Account page: wrong password | 5 / 15 min |
 

@@ -79,9 +79,9 @@ def start(body: StartIn, request: Request, db: Session = Depends(get_db)):
         raise HTTPException(409, "This number already has a Hisab login. Please log in.")
     if limiter.blocked(f"otp:{mobile}", 5, 3600):
         raise too_many("Too many codes asked for. Please try again in an hour.")
-    if limiter.blocked(f"otp-gap:{mobile}", 1, 60):
-        raise too_many("Please wait a minute before asking for another code.")
-    for key, window in ((f"otp-ip:{ip}", 3600), (f"otp:{mobile}", 3600), (f"otp-gap:{mobile}", 60)):
+    if limiter.blocked(f"otp-gap:{mobile}", 1, 30):
+        raise too_many("Please wait 30 seconds before asking for another code.")
+    for key, window in ((f"otp-ip:{ip}", 3600), (f"otp:{mobile}", 3600), (f"otp-gap:{mobile}", 30)):
         limiter.add(key, window)
     issue_code(db, mobile)
     return {"ok": True, "mobile": mobile}
