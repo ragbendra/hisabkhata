@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import CratesBadge, { CratesOutSummary } from "../components/CratesBadge";
+import { CratesOutSummary } from "../components/CratesBadge";
+import CustomerRow from "../components/CustomerRow";
 import UndoBar from "../components/UndoBar";
-import { IconChevron, IconSearch, initial } from "../components/icons";
-import { Balance, ErrorBox, Modal, Section, Spinner } from "../components/ui";
+import { IconChevron, IconSearch } from "../components/icons";
+import { ErrorBox, Modal, Section, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { nameMatches, norm } from "../lib/calc";
 import { useFmt } from "../lib/format";
@@ -12,21 +13,21 @@ import { useCustomers, useMe } from "../lib/queries";
 import { oldestWaitingMs, retryFailed, discardEntry, flushOutbox } from "../lib/sync";
 import type { TodayEntry } from "../lib/types";
 
+const HOME_ROWS = 6;
+
 export default function KhataPage() {
   const { t } = useTranslation();
   const f = useFmt();
   const me = useMe().data!;
   const { customers, totals, khata, outbox } = useCustomers();
   const [q, setQ] = useState("");
-  const [sort, setSort] = useState<"balance" | "name">("balance");
   const [drill, setDrill] = useState<{ title: string; kind: string; value?: string } | null>(null);
   const [moreToday, setMoreToday] = useState(false);
 
   const list = useMemo(() => {
     const rows = customers.filter((c) => !c.archived && (!q.trim() || nameMatches(q, c.name, c.other_name) || norm(c.phone).includes(norm(q))));
-    if (sort === "name") return [...rows].sort((a, b) => a.name.localeCompare(b.name));
     return [...rows].sort((a, b) => parseFloat(b.balance) - parseFloat(a.balance) || a.name.localeCompare(b.name));
-  }, [customers, q, sort]);
+  }, [customers, q]);
 
   if (khata.isLoading) return <Spinner />;
   const archived = (khata.data as unknown as { archived?: { count: number; owing: string } } | undefined)?.archived;
@@ -158,19 +159,15 @@ export default function KhataPage() {
         </div>
       </Section>
 
-      {/* FR-24, FR-47 */}
-      <Section title={t("allCustomers")}>
+      {/* FR-24, FR-47: only the biggest dues here; the full list, filters and sorting are on the Customers tab */}
+      <Section title={q.trim() ? t("searchResults") : t("topDues")}>
         <div className="relative">
           <IconSearch size={20} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
           <input className="field !h-[52px] !rounded-card !pl-11" type="search" placeholder={t("searchCustomers")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("searchCustomers")} />
         </div>
-        <div className="my-3 flex gap-2">
-          <button className={`chip ${sort === "balance" ? "chip-on" : ""}`} onClick={() => setSort("balance")}>{t("sortBalance")}</button>
-          <button className={`chip ${sort === "name" ? "chip-on" : ""}`} onClick={() => setSort("name")}>{t("sortName")}</button>
-        </div>
-        <div className="card-list">
-          {list.length === 0 && <p className="muted p-4">{t("noCustomers")}</p>}
-          {list.map((c) => (
+        <div className="card-list mt-3">
+          {list.length === 0 && <p className="muted p-4">{q.trim() ? t("noCustomersHere") : t("noCustomers")}</p>}
+          {list.slice(0, HOME_ROWS).map((c) => (
             <CustomerRow
               key={c.id}
               id={c.id}
@@ -182,30 +179,14 @@ export default function KhataPage() {
             />
           ))}
         </div>
+        <Link to={q.trim() ? `/customers?q=${encodeURIComponent(q.trim())}` : "/customers"} className="btn-secondary mt-3 w-full !text-brand">
+          {t("seeAllCustomers")} ({f.digits(list.length)})
+          <IconChevron size={18} />
+        </Link>
       </Section>
 
       {drill && <DrillModal {...drill} onClose={() => setDrill(null)} />}
     </div>
-  );
-}
-
-function CustomerRow({ id, name, sub, balance, pending, crates }: { id: string; name: string; sub: string; balance: string; pending?: boolean; crates?: number }) {
-  const { t } = useTranslation();
-  return (
-    <Link to={`/customer/${id}`} className="flex min-h-[64px] items-center gap-3 px-4 py-2.5">
-      <span className="avatar">{initial(name)}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-semibold">
-          {name}
-          {pending && <span className="ml-2 rounded-full bg-warntint px-2 py-0.5 text-xs font-medium text-warn">{t("notSentYet")}</span>}
-        </span>
-        <span className="block truncate text-[13px] text-muted">{sub}</span>
-      </span>
-      <span className="shrink-0 text-right">
-        <Balance value={balance} />
-        <CratesBadge crates={crates} compact className="mt-0.5" />
-      </span>
-    </Link>
   );
 }
 

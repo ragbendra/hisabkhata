@@ -6,7 +6,7 @@ import { useTheme } from "../lib/theme";
 import CustomerSidebar from "./CustomerSidebar";
 import InstallHint from "./InstallHint";
 import SubscriptionBanner from "./SubscriptionBanner";
-import { IconBook, IconMoon, IconPlus, IconReceipt, IconSliders, IconSun } from "./icons";
+import { IconBack, IconBook, IconMoon, IconPlus, IconReceipt, IconSliders, IconSun, IconUsers } from "./icons";
 
 export function LangToggle() {
   const { i18n } = useTranslation();
@@ -55,29 +55,43 @@ export default function Layout() {
   const loc = useLocation();
   const onEntry = loc.pathname === "/entry";
   const onCustomer = loc.pathname.startsWith("/customer/");
+  const onSettings = loc.pathname === "/settings";
 
   const tab = ({ isActive }: { isActive: boolean }) =>
-    `flex min-h-touch min-w-[64px] flex-col items-center justify-center gap-0.5 text-[11px] ${
-      isActive ? "font-semibold text-brand" : "font-medium text-muted"
+    `flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] transition-colors ${
+      isActive ? "bg-tint font-semibold text-brand" : "font-medium text-muted hover:bg-bg"
     }`;
 
   return (
     <div className="mx-auto flex min-h-screen max-w-xl flex-col lg:max-w-6xl">
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-2 bg-bg px-5 pb-2 pt-[calc(1rem+env(safe-area-inset-top))]">
-        <Link to="/" className="min-h-touch min-w-0 flex-1 py-1">
-          <span className="block break-words font-serif text-lg font-semibold leading-tight tracking-tight">
-            {t("appName")}: {t("tagline")}
-          </span>
-          <span className="block break-words text-xs font-medium leading-tight text-muted">{me.shop.name}</span>
-        </Link>
-        <LangToggle />
-        <ThemeToggle />
-        {me.role === "owner" && (
-          <Link to="/settings" className="shrink-0 flex h-11 w-11 items-center justify-center rounded-full" aria-label={t("settings")}>
-            <IconSliders size={22} />
+      {onSettings ? (
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-line bg-bg px-5 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
+          <div className="flex min-w-0 items-center gap-3">
+            <Link to="/" className="inline-flex min-h-touch shrink-0 items-center gap-1 rounded-full bg-surface pl-3 pr-4 text-sm font-semibold ring-1 ring-line hover:bg-tint">
+              <IconBack size={20} />
+              {t("back")}
+            </Link>
+            <h1 className="truncate font-serif text-xl font-semibold">{t("settings")}</h1>
+          </div>
+          <LangToggle />
+        </header>
+      ) : (
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 bg-bg px-5 pb-2 pt-[calc(1rem+env(safe-area-inset-top))]">
+          <Link to="/" className="min-h-touch min-w-0 flex-1 py-1">
+            <span className="block break-words font-serif text-lg font-semibold leading-tight tracking-tight">
+              {t("appName")}: {t("tagline")}
+            </span>
+            <span className="block break-words text-xs font-medium leading-tight text-muted">{me.shop.name}</span>
           </Link>
-        )}
-      </header>
+          <LangToggle />
+          <ThemeToggle />
+          {me.role === "owner" && (
+            <Link to="/settings" className="shrink-0 flex h-11 w-11 items-center justify-center rounded-full" aria-label={t("settings")}>
+              <IconSliders size={22} />
+            </Link>
+          )}
+        </header>
+      )}
 
       {!online && (
         <div role="status" className="mx-5 mt-1 rounded-xl bg-warntint px-3 py-2 text-center text-sm text-warn">
@@ -95,24 +109,22 @@ export default function Layout() {
 
       {/* floating navigation (the entry form has its own sticky save bar instead) */}
       {!onEntry && (
-      <nav
-        aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-xl px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
-      >
-        <div className="flex h-[68px] items-center justify-around rounded-full bg-surface px-3 shadow-float ring-1 ring-line">
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
+        <div className="mx-auto grid max-w-xl grid-cols-4 gap-1 px-2 py-1">
           <NavLink to="/" end className={tab}>
             <IconBook />
             {t("navKhata")}
           </NavLink>
-          <Link
-            to="/entry"
-            className={`flex h-[52px] items-center gap-1.5 rounded-full px-5 font-semibold text-onaccent ring-[1.5px] ring-gold ring-offset-[3px] ring-offset-surface ${
-              onEntry ? "bg-brand-dark" : "bg-brand"
-            }`}
-          >
-            <IconPlus size={20} />
-            {t("navEntry")}
-          </Link>
+          <NavLink to="/customers" className={tab}>
+            <IconUsers />
+            {t("navCustomers")}
+          </NavLink>
+          <NavLink to="/entry" className={tab}>
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand text-onaccent">
+              <IconPlus size={18} />
+            </span>
+            <span className="font-semibold text-brand">{t("navEntry")}</span>
+          </NavLink>
           <NavLink to="/sales" className={tab}>
             <IconReceipt />
             {t("navSales")}

@@ -108,3 +108,10 @@ export function initial(name: string | null | undefined): string {
   const first = Array.from((name ?? "").trim())[0];
   return first ? first.toUpperCase() : "?";
 }
+export const IconUsers = (p: P) => (
+  <Svg {...p}>
+    <circle cx="9" cy="8" r="3.2" />
+    <path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5" />
+    <path d="M16 5.2a3 3 0 0 1 0 5.6M18 14.8c2 .6 3 2.4 3 5.2" />
+  </Svg>
+);

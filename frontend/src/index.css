@@ -114,6 +114,13 @@ body {
   .chip-on {
     @apply bg-tint text-brand ring-[1.5px] ring-brand;
   }
+  /* Stitch-style filter / period pills: solid pine when chosen */
+  .pill {
+    @apply inline-flex min-h-touch items-center rounded-full bg-surface px-4 text-sm font-semibold text-ink ring-1 ring-line transition-colors hover:bg-tint;
+  }
+  .pill-on {
+    @apply bg-tint text-brand ring-2 ring-brand hover:bg-tint;
+  }
   /* round monogram used instead of photos */
   .avatar {
     @apply flex h-10 w-10 flex-none items-center justify-center rounded-full bg-tint font-semibold text-brand;
@@ -131,6 +138,17 @@ body {
   .seg-on {
     @apply bg-surface text-brand shadow-sm;
   }
+}
+
+/* native dropdowns: no browser arrow and square look, same rounded field with our own chevron */
+select.field {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.5rem;
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 18px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8a82' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
 /* visible focus states */

@@ -16,6 +16,7 @@ const AdminApp = lazy(() => import("./pages/admin/AdminApp"));
 const RequestAccessPage = lazy(() => import("./pages/RequestAccess"));
 const JoinPage = lazy(() => import("./pages/Join"));
 const SignUpPage = lazy(() => import("./pages/SignUp"));
+const CustomersPage = lazy(() => import("./pages/Customers"));
 const VerifyEmailPage = lazy(() => import("./pages/VerifyEmail"));
 const ArchivedPage = lazy(() => import("./pages/Archived"));
 
@@ -57,6 +58,7 @@ export default function App() {
         <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route element={<Layout />}>
           <Route path="/" element={<KhataPage />} />
+          <Route path="/customers" element={<CustomersPage />} />
           <Route path="/entry" element={<NewEntryPage />} />
           <Route path="/customer/:id" element={<CustomerPage />} />
           <Route path="/sales" element={<SalesPage />} />
