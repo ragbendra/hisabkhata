@@ -48,6 +48,13 @@ def owner_only(user: User = Depends(current_user)) -> User:
     return user
 
 
+def admin_gate(request: Request) -> None:
+    """Optional allow-list for everything under /api/admin. A caller who is not listed gets a plain 404."""
+    allowed = {x.strip() for x in settings.admin_allowed_ips.split(",") if x.strip()}
+    if allowed and client_ip(request) not in allowed:
+        raise HTTPException(404, "Not found")
+
+
 def current_admin(request: Request, db: Session = Depends(get_db)) -> PlatformAdmin:
     token = request.cookies.get(settings.admin_cookie_name)
     if not token:

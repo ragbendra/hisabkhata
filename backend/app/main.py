@@ -7,13 +7,14 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi import APIRouter, Depends, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from . import sms
 from .config import settings
+from .ratelimit import client_ip
 from .db import get_db
 from .jobs import run_weekly_email
 from .routers import (
@@ -121,10 +122,17 @@ if _static.is_dir():
     app.mount("/assets", StaticFiles(directory=_static / "assets"), name="assets")
 
     @app.get("/{path:path}", include_in_schema=False)
-    def spa(path: str):
+    def spa(path: str, request: Request):
         if path.startswith("api/"):
             return JSONResponse({"detail": "Not found"}, status_code=404)
         candidate = (_static / path).resolve()
         if path and candidate.is_file() and _static.resolve() in candidate.parents:
             return FileResponse(candidate)
-        return FileResponse(_static / "index.html")
+        index = _static / "index.html"
+        if path.split("/")[0] == settings.admin_path:
+            allowed = {x.strip() for x in settings.admin_allowed_ips.split(",") if x.strip()}
+            if not allowed or client_ip(request) in allowed:
+                # Only this address carries the marker that makes the app open the admin screens.
+                html = index.read_text(encoding="utf-8").replace("</head>", '<meta name="hisab-admin" content="1"></head>', 1)
+                return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+        return FileResponse(index)

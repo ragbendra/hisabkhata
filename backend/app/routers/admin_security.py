@@ -15,7 +15,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..deps import current_admin
+from ..deps import admin_gate, current_admin
 from ..devices import device_label, is_live, last_seen
 from ..ledger import audit
 from ..models import (
@@ -35,7 +35,7 @@ from ..security_log import detect
 from ..subscription import shop_state
 from ..timeutil import NPT, aware, day_start_utc, today_npl, utcnow
 
-router = APIRouter(prefix="/admin", tags=["admin-security"])
+router = APIRouter(prefix="/admin", tags=["admin-security"], dependencies=[Depends(admin_gate)])
 
 
 def _iso(dt):

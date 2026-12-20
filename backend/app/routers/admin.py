@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from .. import totp
 from ..config import settings
 from ..db import get_db
-from ..deps import current_admin
+from ..deps import admin_gate, current_admin
 from ..emailer import send_email
 from ..ledger import audit, bulk_state
 from ..identity import contact_email
@@ -47,7 +47,7 @@ from ..subscription import (
 )
 from ..timeutil import aware, utcnow
 
-router = APIRouter(prefix="/admin", tags=["admin"])
+router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(admin_gate)])
 
 MODES = {"cash", "esewa", "khalti", "bank", "other"}
 

@@ -18,6 +18,16 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite:///./dev.db"
 
+    @field_validator("admin_path")
+    @classmethod
+    def _admin_path(cls, v: str) -> str:
+        import re
+
+        v = (v or "admin").strip().strip("/")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{3,64}", v):
+            raise ValueError("FK_ADMIN_PATH must be 3-64 letters, digits, - or _")
+        return v
+
     @field_validator("database_url")
     @classmethod
     def _driver(cls, v: str) -> str:
@@ -35,6 +45,11 @@ class Settings(BaseSettings):
     app_base_url: str = "http://localhost:5173"
     # Platform admin (the person who runs Hisab). The admin page is at /admin.
     admin_cookie_name: str = "fk_admin"
+    # Where the admin page lives. Change it to a long random slug (letters, digits, - and _) and /admin
+    # then shows the ordinary shop sign-in like any unknown address. See docs/admin-access.md.
+    admin_path: str = "admin"
+    # Comma-separated IPs allowed to reach the admin page and /api/admin/*. Empty = anyone (still needs the password).
+    admin_allowed_ips: str = ""
     admin_session_hours: int = 12
     # If set, a short email is sent here whenever someone asks for access.
     admin_notify_email: str = ""
