@@ -116,7 +116,7 @@ export default function KhataPage() {
       {/* FR-44, FR-45: end of day */}
       <Section title={`${t("today")} · ${f.date(card.date)}`}>
         <div className="card">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-[auto_1fr_1fr] gap-3">
             <TodayStat label={t("bills")} value={f.digits(card.bills)} onClick={() => setDrill({ title: t("bills"), kind: "sales" })} />
             <TodayStat label={t("totalSales")} value={f.money(card.total_sales)} onClick={() => setDrill({ title: t("totalSales"), kind: "sales" })} />
             <TodayStat label={t("totalReceived")} value={f.money(card.total_received)} onClick={() => setDrill({ title: t("totalReceived"), kind: "received" })} />
@@ -194,7 +194,7 @@ function TodayStat({ label, value, onClick }: { label: string; value: string; on
   return (
     <button className="min-w-0 text-left" onClick={onClick}>
       <span className="block text-xs text-muted">{label}</span>
-      <span className="money block truncate text-lg">{value}</span>
+      <span className="money block whitespace-nowrap text-base sm:text-lg">{value}</span>
     </button>
   );
 }
