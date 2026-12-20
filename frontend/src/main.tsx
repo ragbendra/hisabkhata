@@ -2,7 +2,6 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
-import { registerSW } from "virtual:pwa-register";
 import App from "./App";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/source-serif-4";
@@ -15,8 +14,9 @@ import "./index.css";
 import "./lib/i18n";
 import { queryClient } from "./lib/queryClient";
 import { startSync } from "./lib/sync";
+import { startUpdateWatcher } from "./lib/pwaUpdate";
 
-registerSW({ immediate: true });
+startUpdateWatcher();
 startSync();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(

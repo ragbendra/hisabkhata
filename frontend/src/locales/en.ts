@@ -339,6 +339,8 @@ export const en = {
   shopProfileHint: "Printed at the top of every PDF bill and ledger.",
   show: "Show",
   statementPdf: "Statement (PDF)",
+  updateAvailable: "A new version of Hisab is available.",
+  updateReload: "Reload",
   subExpired: "Your trial or subscription has ended. You can still view and export your khata, but not add or change entries. Please contact Hisab to continue.",
   subTrialEnding: "Your free trial ends in {{n}} days.",
   typeDelete: "Type DELETE to confirm",

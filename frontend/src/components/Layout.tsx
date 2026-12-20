@@ -6,6 +6,7 @@ import { useTheme } from "../lib/theme";
 import CustomerSidebar from "./CustomerSidebar";
 import InstallHint from "./InstallHint";
 import SubscriptionBanner from "./SubscriptionBanner";
+import UpdateBanner from "./UpdateBanner";
 import { IconBack, IconBook, IconMoon, IconPlus, IconReceipt, IconSliders, IconSun, IconUsers } from "./icons";
 
 export function LangToggle() {
@@ -98,6 +99,8 @@ export default function Layout() {
           {t("offlineBanner")}
         </div>
       )}
+
+      <UpdateBanner />
 
       <main className="pb-nav flex-1 px-5 pt-2 lg:flex lg:gap-6">
         {onCustomer && <CustomerSidebar />}

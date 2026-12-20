@@ -117,9 +117,20 @@ def health(db: Session = Depends(get_db)):
 app.include_router(api)
 
 # Optional: serve the built frontend (frontend/dist) from the same server.
+class _HashedAssets(StaticFiles):
+    """Vite names these files by content hash, so browsers may keep them for a year."""
+
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        if resp.status_code == 200:
+            resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return resp
+
+
+_NO_CACHE = {"Cache-Control": "no-cache"}  # index.html, sw.js, manifest: always revalidate so updates are seen
 _static = Path(os.environ.get("FK_STATIC_DIR", Path(__file__).resolve().parents[2] / "frontend" / "dist"))
 if _static.is_dir():
-    app.mount("/assets", StaticFiles(directory=_static / "assets"), name="assets")
+    app.mount("/assets", _HashedAssets(directory=_static / "assets"), name="assets")
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str, request: Request):
@@ -127,7 +138,7 @@ if _static.is_dir():
             return JSONResponse({"detail": "Not found"}, status_code=404)
         candidate = (_static / path).resolve()
         if path and candidate.is_file() and _static.resolve() in candidate.parents:
-            return FileResponse(candidate)
+            return FileResponse(candidate, headers=_NO_CACHE)
         index = _static / "index.html"
         if path.split("/")[0] == settings.admin_path:
             allowed = {x.strip() for x in settings.admin_allowed_ips.split(",") if x.strip()}
@@ -135,4 +146,4 @@ if _static.is_dir():
                 # Only this address carries the marker that makes the app open the admin screens.
                 html = index.read_text(encoding="utf-8").replace("</head>", '<meta name="hisab-admin" content="1"></head>', 1)
                 return HTMLResponse(html, headers={"Cache-Control": "no-store"})
-        return FileResponse(index)
+        return FileResponse(index, headers=_NO_CACHE)
