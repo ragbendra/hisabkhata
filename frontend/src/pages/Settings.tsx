@@ -104,8 +104,7 @@ export default function SettingsPage() {
   if (!s) return <p className="muted">{t("offlineNoData")}</p>;
 
   return (
-    <div className="space-y-1">
-      <h1 className="text-xl font-bold">{t("settings")}</h1>
+    <div className="space-y-1 pt-2">
       {msg && <p role="status" className="card bg-tint text-recv">{msg}</p>}
       {err && <p role="alert" className="card bg-owedtint text-owed">{err}</p>}
 
@@ -121,8 +120,8 @@ export default function SettingsPage() {
 
       <Section title={t("language")}>
         <div className="flex gap-2">
-          <button className={`chip ${i18n.language === "en" ? "chip-on" : ""}`} onClick={() => setLang("en")}>English</button>
-          <button className={`chip ${i18n.language === "ne" ? "chip-on" : ""}`} onClick={() => setLang("ne")}>नेपाली</button>
+          <button className={`pill ${i18n.language === "en" ? "pill-on" : ""}`} onClick={() => setLang("en")}>English</button>
+          <button className={`pill ${i18n.language === "ne" ? "pill-on" : ""}`} onClick={() => setLang("ne")}>नेपाली</button>
         </div>
       </Section>
 
@@ -200,7 +199,7 @@ export default function SettingsPage() {
       </Section>
 
       <Section title={t("account")}>
-        <button className="btn-secondary w-full" onClick={() => void logout()}>{t("signOut")}</button>
+        <button className="btn-secondary w-full !text-owed" onClick={() => void logout()}>{t("signOut")}</button>
       </Section>
     </div>
   );
