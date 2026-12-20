@@ -25,7 +25,9 @@ export default function App() {
   const { t } = useTranslation();
   const { pathname } = useLocation();
 
-  if (pathname.startsWith("/admin")) {
+  // The server adds this marker only on the secret admin address (FK_ADMIN_PATH), and only to allowed IPs.
+  const adminPage = Boolean(document.querySelector('meta[name="hisab-admin"]')) || (import.meta.env.DEV && pathname.startsWith("/admin"));
+  if (adminPage) {
     return (
       <Suspense fallback={<Spinner />}>
         <AdminApp />

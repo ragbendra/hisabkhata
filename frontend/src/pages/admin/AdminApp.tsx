@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import PasswordInput from "../../components/PasswordInput";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ThemeToggle } from "../../components/Layout";
 import { Spinner } from "../../components/ui";
 import { ApiError, api } from "../../lib/api";
 import Dashboard from "./Dashboard";
 import SecurityTab from "./Security";
 import ShopPanel from "./ShopPanel";
 import { UsersTab } from "./Users";
+import { AdminDock, AIcon, PageHeader, QuickJump, type NavItem } from "./Chrome";
 import { ago, errMsg, fmtDate, LinkBox, StatePill, type ShopRow } from "./shared";
 
 /*
@@ -57,6 +59,9 @@ export default function AdminApp() {
     queryFn: () => api<Admin>("/admin/me"),
     retry: false,
     staleTime: 60_000,
+    // Coming back to this browser tab must not re-run the check: while signed out it would swap the form for a spinner and wipe what was typed.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   if (me.isLoading) return <Spinner />;
   if (!me.data) {
@@ -79,6 +84,44 @@ export default function AdminApp() {
 
 // ---------------------------------------------------------------- sign in
 
+function CodeBoxes({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const refs = useRef<(HTMLInputElement | null)[]>([]);
+  const digits = Array.from({ length: 6 }, (_, i) => value[i] ?? "");
+  const set = (i: number, d: string) => {
+    const next = digits.slice();
+    next[i] = d;
+    onChange(next.join("").slice(0, 6));
+  };
+  return (
+    <div className="grid grid-cols-6 gap-2" onPaste={(e) => {
+      const t = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
+      if (t) { e.preventDefault(); onChange(t); refs.current[Math.min(t.length, 5)]?.focus(); }
+    }}>
+      {digits.map((d, i) => (
+        <input
+          key={i}
+          ref={(el) => { refs.current[i] = el; }}
+          className={`h-14 w-full rounded-xl bg-bg text-center font-serif text-2xl font-semibold outline-none ring-2 ${d ? "ring-brand" : "ring-line"} focus:ring-brand`}
+          inputMode="numeric"
+          autoComplete={i === 0 ? "one-time-code" : "off"}
+          maxLength={1}
+          aria-label={`Digit ${i + 1}`}
+          value={d}
+          autoFocus={i === 0}
+          onChange={(e) => {
+            const v = e.target.value.replace(/\D/g, "").slice(-1);
+            set(i, v);
+            if (v && i < 5) refs.current[i + 1]?.focus();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Backspace" && !digits[i] && i > 0) refs.current[i - 1]?.focus();
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
 function AdminLogin({ offline }: { offline: boolean }) {
   const qc = useQueryClient();
   const [email, setEmail] = useState("");
@@ -88,8 +131,8 @@ function AdminLogin({ offline }: { offline: boolean }) {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function submit(e?: FormEvent) {
+    e?.preventDefault();
     setBusy(true);
     setErr(null);
     try {
@@ -100,34 +143,65 @@ function AdminLogin({ offline }: { offline: boolean }) {
       else await qc.invalidateQueries({ queryKey: ["admin-me"] });
     } catch (x) {
       setErr(errMsg(x));
+      if (needCode) setCode("");
     } finally {
       setBusy(false);
     }
   }
+  // the sixth digit signs in, no button press needed
+  useEffect(() => {
+    if (needCode && code.length === 6 && !busy) void submit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code]);
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-4">
-      <h1 className="font-serif text-3xl font-semibold text-brand">Hisab admin</h1>
-      <p className="mb-4 text-sm text-muted">Platform sign-in. This is not the shop login.</p>
-      <form onSubmit={submit} className="card space-y-3">
-        {offline && <p className="rounded bg-warntint p-2 text-sm text-warn">No connection to the server.</p>}
-        <div>
-          <label className="label" htmlFor="a-email">Email</label>
-          <input id="a-email" className="field" type="email" autoCapitalize="none" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required disabled={needCode} />
-        </div>
-        <div>
-          <label className="label" htmlFor="a-pass">Password</label>
-          <PasswordInput id="a-pass" className="field" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required disabled={needCode} />
-        </div>
-        {needCode && (
-          <div>
-            <label className="label" htmlFor="a-code">6-digit code from your authenticator app</label>
-            <input id="a-code" className="field" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} autoFocus required />
+    <div className="fixed inset-0 overflow-y-auto bg-brand text-onaccent">
+      {/* ledger rules, faint, like the page of a khata */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.07]" style={{ backgroundImage: "repeating-linear-gradient(0deg, currentColor 0 1px, transparent 1px 44px)" }} />
+      <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-gold opacity-25 blur-3xl" />
+      <div className="relative mx-auto flex min-h-full max-w-md flex-col px-5 py-6">
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-surface font-serif text-xl font-semibold text-brand" aria-hidden>H</span>
+          <div className="leading-tight">
+            <span className="block font-serif text-xl font-semibold">Hisab</span>
+            <span className="text-xs opacity-80">Platform admin</span>
           </div>
-        )}
-        {err && <p role="alert" className="text-sm text-owed">{err}</p>}
-        <button className="btn-primary w-full" disabled={busy}>{needCode ? "Verify" : "Sign in"}</button>
-      </form>
+        </div>
+        <div className="flex flex-1 items-center py-8">
+          <form onSubmit={submit} className="w-full space-y-5 rounded-3xl bg-surface p-6 text-ink shadow-float">
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand">Platform admin</span>
+              <h1 className="mt-1 font-serif text-2xl font-semibold">{needCode ? "Enter your code" : "Admin sign in"}</h1>
+              {needCode && <p className="mt-1 text-sm text-muted">Open your authenticator app and type the 6-digit code for Hisab admin.</p>}
+            </div>
+            {offline && <p className="rounded-xl bg-warntint p-3 text-sm text-warn">No connection to the server.</p>}
+            {!needCode ? (
+              <>
+                <div>
+                  <label className="label" htmlFor="a-email">Email</label>
+                  <input id="a-email" className="field" type="email" autoCapitalize="none" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                </div>
+                <div>
+                  <label className="label" htmlFor="a-pass">Password</label>
+                  <PasswordInput id="a-pass" className="field" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+                </div>
+              </>
+            ) : (
+              <CodeBoxes value={code} onChange={setCode} />
+            )}
+            {err && <p role="alert" className="text-sm text-owed">{err}</p>}
+            <button className="btn-primary w-full" disabled={busy || (needCode && code.length !== 6)}>
+              {needCode ? "Verify and open admin" : "Continue"}
+            </button>
+            {needCode && (
+              <button type="button" className="w-full text-center text-sm font-semibold text-brand" onClick={() => { setNeedCode(false); setCode(""); setErr(null); }}>
+                Back
+              </button>
+            )}
+          </form>
+        </div>
+        <p className="pb-2 text-center text-xs opacity-70">Shop ledgers are private and never shown here.</p>
+      </div>
     </div>
   );
 }
@@ -135,40 +209,80 @@ function AdminLogin({ offline }: { offline: boolean }) {
 // ---------------------------------------------------------------- shell with tabs
 
 type Tab = "dashboard" | "shops" | "users" | "security" | "requests" | "feedback" | "invites" | "settings";
+const TAB_IDS: Tab[] = ["dashboard", "shops", "requests", "invites", "users", "security", "feedback", "settings"];
 
 function AdminHome({ admin, onSignOut }: { admin: Admin; onSignOut: () => void }) {
-  const [tab, setTab] = useState<Tab>("dashboard");
+  const fromHash = () => {
+    const h = window.location.hash.replace("#", "") as Tab;
+    return TAB_IDS.includes(h) ? h : "dashboard";
+  };
+  const [tab, setTabState] = useState<Tab>(fromHash);
+  const setTab = (t: Tab) => {
+    setTabState(t);
+    history.replaceState(null, "", `#${t}`);
+    window.scrollTo({ top: 0 });
+  };
+  const [jump, setJump] = useState(false);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setJump((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
   const reqs = useQuery({ queryKey: ["admin-requests"], queryFn: () => api<RequestRow[]>("/admin/requests?status=new"), refetchInterval: 60_000, refetchOnMount: "always" });
   const waiting = reqs.data?.length ?? 0;
   const fb = useQuery({ queryKey: ["admin-feedback"], queryFn: () => api<FeedbackRow[]>("/admin/feedback?status=new"), refetchInterval: 60_000, refetchOnMount: "always" });
   const unread = fb.data?.length ?? 0;
-  const tabs: [Tab, string][] = [["dashboard", "Dashboard"], ["shops", "Shops"], ["users", "Users"], ["security", "Security"], ["requests", waiting ? `Requests (${waiting})` : "Requests"], ["feedback", unread ? `Feedback (${unread})` : "Feedback"], ["invites", "Invites"], ["settings", "Settings"]];
+  const nav: (NavItem & { id: Tab })[] = [
+    { id: "dashboard", label: "Overview", sub: "numbers and graphs", icon: AIcon.dashboard },
+    { id: "shops", label: "Shops", sub: "every shop, trial and paid", icon: AIcon.shops },
+    { id: "requests", label: "Requests", sub: "people asking for access", icon: AIcon.requests, badge: waiting || undefined },
+    { id: "invites", label: "Invites", sub: "invite links", icon: AIcon.invites },
+    { id: "users", label: "Users", sub: "sign-ins and devices", icon: AIcon.users },
+    { id: "security", label: "Security", sub: "flags and sign-in history", icon: AIcon.security },
+    { id: "feedback", label: "Feedback", sub: "messages from shops", icon: AIcon.feedback, badge: unread || undefined },
+    { id: "settings", label: "Settings", sub: "trial days, two-step", icon: AIcon.settings },
+  ];
+  const cur = nav.find((n) => n.id === tab)!;
+  const brand = (
+    <div className="flex items-center gap-3">
+      <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-brand font-serif text-lg font-semibold text-onaccent" aria-hidden>H</span>
+      <div className="leading-tight">
+        <span className="block font-serif text-lg font-semibold">Hisab</span>
+        <span className="hidden text-xs text-muted sm:block">{admin.name}</span>
+      </div>
+    </div>
+  );
+  const right = (
+    <>
+      <button className="hidden h-11 items-center gap-2 rounded-full bg-surface px-4 text-sm text-muted ring-1 ring-line hover:text-ink lg:flex" onClick={() => setJump(true)} aria-label="Quick jump">
+        <AIcon.search width={18} height={18} /> Jump to <kbd className="rounded-md bg-tint px-1.5 py-0.5 text-[11px] font-semibold">Ctrl K</kbd>
+      </button>
+      <ThemeToggle />
+      <button className="flex h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold text-owed ring-1 ring-line" onClick={onSignOut} aria-label="Sign out">
+        <AIcon.logout width={18} height={18} /> <span className="hidden sm:inline">Sign out</span>
+      </button>
+    </>
+  );
   return (
-    <div className="mx-auto min-h-screen max-w-2xl px-4 pb-16 lg:max-w-6xl">
-      <header className="flex items-center justify-between py-4">
-        <div>
-          <h1 className="font-serif text-2xl font-semibold text-brand">Hisab admin</h1>
-          <p className="text-xs text-muted">{admin.name} · {admin.email}</p>
-        </div>
-        <button className="btn-secondary !min-h-[40px] !px-4 text-sm" onClick={onSignOut}>Sign out</button>
-      </header>
-      <nav className="mb-4 flex gap-2 overflow-x-auto" role="tablist">
-        {tabs.map(([k, label]) => (
-          <button key={k} role="tab" aria-selected={tab === k}
-            className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold ring-1 ring-line ${tab === k ? "bg-tint text-brand" : "bg-surface text-ink"}`}
-            onClick={() => setTab(k)}>
-            {label}
-          </button>
-        ))}
-      </nav>
-      {tab === "dashboard" && <Dashboard onOpenSecurity={() => setTab("security")} />}
-      {tab === "shops" && <ShopsTab />}
-      {tab === "users" && <UsersTab />}
-      {tab === "security" && <SecurityTab />}
-      {tab === "requests" && <RequestsTab rows={reqs.data} loading={reqs.isLoading} />}
-      {tab === "feedback" && <FeedbackTab rows={fb.data} loading={fb.isLoading} />}
-      {tab === "invites" && <InvitesTab />}
-      {tab === "settings" && <SettingsTab admin={admin} />}
+    <div className="min-h-screen bg-bg pb-28 md:pb-12">
+      <AdminDock items={nav} active={tab} onPick={(id) => setTab(id as Tab)} right={right} brand={brand} />
+      <main className="mx-auto max-w-6xl px-4 pt-2 md:px-6">
+        <PageHeader title={cur.label} sub={cur.sub} />
+        {tab === "dashboard" && <Dashboard onOpenSecurity={() => setTab("security")} />}
+        {tab === "shops" && <ShopsTab />}
+        {tab === "users" && <UsersTab />}
+        {tab === "security" && <SecurityTab />}
+        {tab === "requests" && <RequestsTab rows={reqs.data} loading={reqs.isLoading} />}
+        {tab === "feedback" && <FeedbackTab rows={fb.data} loading={fb.isLoading} />}
+        {tab === "invites" && <InvitesTab />}
+        {tab === "settings" && <SettingsTab admin={admin} />}
+      </main>
+      {jump && <QuickJump items={nav} extra={[{ id: "out", label: "Sign out", run: onSignOut }]} onPick={(id) => setTab(id as Tab)} onClose={() => setJump(false)} />}
     </div>
   );
 }
@@ -219,6 +333,9 @@ function FeedbackTab({ rows, loading }: { rows?: FeedbackRow[]; loading: boolean
 
 // ---------------------------------------------------------------- shops
 
+const STATE_FILTERS = ["all", "trial", "active", "expired", "suspended"] as const;
+const TONE: Record<string, string> = { trial: "border-l-gold", active: "border-l-recv", expired: "border-l-owed", suspended: "border-l-owed" };
+
 function ShopsTab() {
   const q = useQuery({
     queryKey: ["admin-shops"],
@@ -227,44 +344,93 @@ function ShopsTab() {
   });
   const [open, setOpen] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
+  const [state, setState] = useState<(typeof STATE_FILTERS)[number]>("all");
   if (q.isLoading) return <Spinner />;
   if (!q.data) return <p role="alert" className="text-owed">{errMsg(q.error)}</p>;
   const { summary, shops } = q.data;
-  const shown = shops.filter((s) => `${s.name} ${s.owner_name} ${s.owner_email}`.toLowerCase().includes(filter.toLowerCase()));
+  const shown = shops.filter(
+    (s) => (state === "all" || s.state === state) && `${s.name} ${s.owner_name} ${s.owner_email}`.toLowerCase().includes(filter.toLowerCase()),
+  );
+  const tiles: [string, string | number, string][] = [
+    ["Total shops", shops.length, ""],
+    ["Paying", summary.active, "text-recv"],
+    ["On trial", summary.trial, "text-brand"],
+    ["Expired", summary.expired, "text-owed"],
+    ["Received this month", `Rs ${Number(summary.received_this_month).toLocaleString("en-IN")}`, ""],
+  ];
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-        {(["trial", "active", "expired", "suspended"] as const).map((k) => (
-          <div key={k} className="card !p-3">
-            <p className="text-xs capitalize text-muted">{k}</p>
-            <p className="text-xl font-semibold">{summary[k]}</p>
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+        {tiles.map(([label, value, tone], i) => (
+          <div key={label} className={`rounded-2xl bg-surface p-4 ring-1 ring-line ${i === 4 ? "col-span-2 md:col-span-1" : ""}`}>
+            <p className="text-xs text-muted">{label}</p>
+            <p className={`mt-1 whitespace-nowrap font-serif text-2xl font-semibold ${tone}`}>{value}</p>
           </div>
         ))}
-        <div className="card !p-3 col-span-2 sm:col-span-1">
-          <p className="text-xs text-muted">Received this month</p>
-          <p className="text-xl font-semibold">Rs {Number(summary.received_this_month).toLocaleString("en-IN")}</p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative min-w-[220px] flex-1">
+          <AIcon.search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" width={20} height={20} />
+          <input className="field !h-[48px] !rounded-full !pl-11" type="search" placeholder="Search shop, owner or email" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {STATE_FILTERS.map((k) => (
+            <button key={k} className={`pill capitalize ${state === k ? "pill-on" : ""}`} aria-pressed={state === k} onClick={() => setState(k)}>
+              {k === "all" ? `All (${shops.length})` : `${k} (${shops.filter((s) => s.state === k).length})`}
+            </button>
+          ))}
         </div>
       </div>
-      {shops.length > 5 && <input className="field" placeholder="Search shops" value={filter} onChange={(e) => setFilter(e.target.value)} />}
-      <ul className="space-y-2">
+
+      {/* laptop: a proper table */}
+      <div className="hidden overflow-hidden rounded-2xl bg-surface ring-1 ring-line lg:block">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-tint text-xs uppercase tracking-wide text-muted">
+            <tr>
+              <th className="px-4 py-3 font-semibold">Shop</th>
+              <th className="px-4 py-3 font-semibold">Owner</th>
+              <th className="px-4 py-3 font-semibold">Status</th>
+              <th className="px-4 py-3 text-right font-semibold">Customers</th>
+              <th className="px-4 py-3 text-right font-semibold">Bills</th>
+              <th className="px-4 py-3 font-semibold">Last entry</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {shown.map((s) => (
+              <tr key={s.id} tabIndex={0} className="cursor-pointer hover:bg-tint focus:bg-tint focus:outline-none" onClick={() => setOpen(s.id)} onKeyDown={(e) => e.key === "Enter" && setOpen(s.id)}>
+                <td className="px-4 py-3 font-semibold">{s.name}</td>
+                <td className="px-4 py-3"><span className="block">{s.owner_name}</span><span className="text-xs text-muted">{s.owner_email}</span></td>
+                <td className="px-4 py-3"><StatePill shop={s} /></td>
+                <td className="px-4 py-3 text-right tabular-nums">{s.customers}</td>
+                <td className="px-4 py-3 text-right tabular-nums">{s.bills}</td>
+                <td className="px-4 py-3 text-muted">{ago(s.last_activity)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* phone and tablet: cards */}
+      <ul className="space-y-2 lg:hidden">
         {shown.map((s) => (
           <li key={s.id}>
-            <button className="card w-full text-left" onClick={() => setOpen(s.id)}>
+            <button className={`w-full rounded-2xl border-l-4 bg-surface p-4 text-left ring-1 ring-line ${TONE[s.state] ?? ""}`} onClick={() => setOpen(s.id)}>
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate font-semibold">{s.name}</p>
-                  <p className="truncate text-xs text-muted">{s.owner_name} · {s.owner_email}</p>
-                </div>
+                <p className="min-w-0 font-semibold">{s.name}</p>
                 <StatePill shop={s} />
               </div>
-              <p className="mt-2 text-xs text-muted">
-                {s.customers} customers · {s.bills} bills · last entry {ago(s.last_activity)}
-              </p>
+              <p className="mt-0.5 truncate text-sm">{s.owner_name} · <span className="text-muted">{s.owner_email}</span></p>
+              <p className="mt-2 text-xs text-muted">{s.customers} customers · {s.bills} bills · last entry {ago(s.last_activity)}</p>
             </button>
           </li>
         ))}
-        {shown.length === 0 && <p className="muted">No shops yet. Invite someone from the Invites tab.</p>}
       </ul>
+      {shown.length === 0 && (
+        <p className="rounded-2xl bg-surface p-6 text-center text-muted ring-1 ring-line">
+          {shops.length === 0 ? "No shops yet. Invite someone from the Invites section." : "No shop matches."}
+        </p>
+      )}
       {open && <ShopPanel shopId={open} onClose={() => setOpen(null)} />}
     </div>
   );
