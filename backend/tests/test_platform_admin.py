@@ -92,7 +92,7 @@ def test_honeypot_and_limits_and_closing(admin):
     limiter.reset()
     admin.put("/admin/settings", {"requests_open": False})
     assert request_access(anon).status_code == 403
-    assert anon.get("/public/status").json() == {"requests_open": False}
+    assert anon.get("/public/status").json()["requests_open"] is False
 
 
 def test_full_invite_flow_gives_a_14_day_trial(admin):
