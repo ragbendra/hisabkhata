@@ -10,7 +10,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from .. import totp
@@ -39,11 +39,13 @@ from ..models import (
     SecurityEvent,
     SecurityFlag,
     Shop,
+    SmsLog,
     SubscriptionPayment,
     User,
     UserSession,
 )
 from ..ratelimit import client_ip, limiter, too_many
+from ..shopdata import delete_shop_data
 from ..security import hash_password, hash_token, new_token, verify_password
 from ..subscription import (
     PLAN_DAYS,
@@ -474,24 +476,65 @@ def delete_shop(
     s = _get_shop(db, shop_id)
     if body.confirm_name.strip() != s.name.strip():
         raise HTTPException(422, "The shop name does not match. Nothing was deleted.")
-    name = s.name
-    sid = s.id
-    sale_ids = select(Sale.id).where(Sale.shop_id == sid)
-    cust_ids = select(Customer.id).where(Customer.shop_id == sid)
-    user_ids = select(User.id).where(User.shop_id == sid)
-    # children first, so no foreign key is ever left pointing at a deleted row
-    db.execute(delete(SaleLine).where(SaleLine.sale_id.in_(sale_ids)))
-    db.execute(delete(Opening).where(Opening.customer_id.in_(cust_ids)))
-    db.execute(delete(EmailVerification).where(EmailVerification.user_id.in_(user_ids)))
-    db.execute(delete(PasswordReset).where(PasswordReset.user_id.in_(user_ids)))
-    db.execute(delete(UserSession).where(UserSession.user_id.in_(user_ids)))
-    for model in (Feedback, Payment, Sale, Customer, FruitName, SubscriptionPayment, PaymentClaim, User, Invite, SecurityEvent, SecurityFlag, AuditLog):
-        db.execute(delete(model).where(model.shop_id == sid))
-    db.execute(delete(Shop).where(Shop.id == sid))
-    # the only trace left is a line with the name and the date, written after the shop's own log was removed
-    audit(db, sid, "shop", sid, "admin_shop_deleted", {"name": name}, {"by_admin": admin.email}, None)
-    db.commit()
+    name = delete_shop_data(db, s, "admin_shop_deleted", admin.email)
     return {"deleted": name}
+
+
+# ---------------------------------------------------------------- logs
+
+
+@router.get("/audit")
+def audit_feed(limit: int = 100, offset: int = 0, admin: PlatformAdmin = Depends(current_admin), db: Session = Depends(get_db)):
+    """Platform-level actions only (admin_* and owner_* on a shop). Customer and bill edits are never listed here."""
+    limit = max(1, min(limit, 200))
+    q = (
+        select(AuditLog)
+        .where(AuditLog.entity == "shop", or_(AuditLog.action.startswith("admin_", autoescape=True), AuditLog.action.startswith("owner_", autoescape=True)))
+        .order_by(AuditLog.at.desc())
+        .offset(max(offset, 0))
+        .limit(limit + 1)
+    )
+    rows = list(db.scalars(q))
+    names = dict(db.execute(select(Shop.id, Shop.name).where(Shop.id.in_({r.shop_id for r in rows}))).all()) if rows else {}
+    out = []
+    for r in rows[:limit]:
+        after = r.after_json or {}
+        before = r.before_json or {}
+        out.append(
+            {
+                "id": str(r.id),
+                "at": aware(r.at).isoformat(),
+                "action": r.action,
+                "shop_id": str(r.shop_id),
+                "shop_name": names.get(r.shop_id) or before.get("name") or "(deleted)",
+                "actor": after.get("by_admin") or after.get("by") or "",
+                "before": before,
+                "after": {k: v for k, v in after.items() if k not in ("by_admin", "by")},
+            }
+        )
+    return {"items": out, "more": len(rows) > limit}
+
+
+@router.get("/sms-log")
+def sms_log(limit: int = 100, offset: int = 0, admin: PlatformAdmin = Depends(current_admin), db: Session = Depends(get_db)):
+    from .. import sms
+
+    limit = max(1, min(limit, 200))
+    rows = list(db.scalars(select(SmsLog).order_by(SmsLog.at.desc()).offset(max(offset, 0)).limit(limit + 1)))
+    since = utcnow() - timedelta(hours=24)
+    last_day = db.execute(select(SmsLog.ok, func.count()).where(SmsLog.at >= since).group_by(SmsLog.ok)).all()
+    counts = {bool(ok): n for ok, n in last_day}
+    return {
+        "mode": sms.mode(),
+        "provider": sms.provider_name(),
+        "sent_24h": counts.get(True, 0),
+        "failed_24h": counts.get(False, 0),
+        "items": [
+            {"id": str(r.id), "at": aware(r.at).isoformat(), "purpose": r.purpose, "mobile": r.mobile_masked, "provider": r.provider, "ok": r.ok, "error": r.error}
+            for r in rows[:limit]
+        ],
+        "more": len(rows) > limit,
+    }
 
 
 @router.post("/shops/{shop_id}/reset-owner-password")
