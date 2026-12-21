@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     admin_session_hours: int = 12
     # If set, a short email is sent here whenever someone asks for access.
     admin_notify_email: str = ""
+    # Shown to shop owners (plan page, expired notice, terms, privacy) so they can reach you.
+    support_email: str = "raghabendrashah.dev@gmail.com"
+    support_whatsapp: str = "+9779861568555"
     # Comma-separated list of allowed browser origins (only needed if the frontend is on another origin).
     cors_origins: str = ""
 

@@ -199,3 +199,82 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+# ---------------------------------------------------------------- trial and plan reminders
+
+REMIND_DAYS = 3  # first reminder this long before access ends
+ENDED_WINDOW_DAYS = 14  # an "ended" notice is only sent for periods that ended recently
+
+
+def _owner_of(db: Session, shop: Shop) -> User | None:
+    return db.scalar(select(User).where(User.shop_id == shop.id, User.role == "owner", User.disabled_at.is_(None)))
+
+
+def _support_lines() -> str:
+    return f"Questions? Email {settings.support_email} or WhatsApp {settings.support_whatsapp}."
+
+
+def run_reminders(now=None) -> int:
+    """Emails the owner once when access is about to end and once after it has. Returns how many were sent.
+
+    shops.reminder_key remembers "<access_until>:soon|ended", so renewing (a new access_until) re-arms it
+    and a restart never repeats a mail. An owner with no email gets nothing; the banner in the app is
+    their reminder."""
+    from .subscription import shop_state
+
+    now = now or utcnow()
+    sent = 0
+    with SessionLocal() as db:
+        for shop in db.scalars(select(Shop).where(Shop.access_until.is_not(None), Shop.status != "suspended")):
+            if shop.deletion_requested_at is not None:
+                continue  # asked to be deleted: no renewal mail
+            until = shop.access_until if shop.access_until.tzinfo else shop.access_until.replace(tzinfo=now.tzinfo)
+            left = until - now
+            if left.total_seconds() >= 0 and left <= timedelta(days=REMIND_DAYS):
+                kind = "soon"
+            elif left.total_seconds() < 0 and -left <= timedelta(days=ENDED_WINDOW_DAYS) and shop_state(shop, now) == "expired":
+                kind = "ended"
+            else:
+                continue
+            key = f"{until.isoformat()}:{kind}"
+            if shop.reminder_key == key:
+                continue
+            owner = _owner_of(db, shop)
+            to = contact_email(owner) if owner else None
+            if to is None:
+                continue
+            what = "trial" if shop.status == "trial" else "plan"
+            when = until.astimezone(NPT).date().isoformat()
+            link = f"{settings.app_base_url.rstrip('/')}/plan"
+            if kind == "soon":
+                subject = f"Your Hisab {what} ends on {when}"
+                body = (
+                    f"Hello {owner.name},\n\nYour Hisab {what} for {shop.name} ends on {when}. After that you can still "
+                    f"look at your records and download them, but you cannot add new entries until you renew.\n\n"
+                    f"Renew here: {link}\n\n{_support_lines()}\n"
+                )
+            else:
+                subject = f"Your Hisab {what} has ended"
+                body = (
+                    f"Hello {owner.name},\n\nYour Hisab {what} for {shop.name} ended on {when}. Your records are safe and "
+                    f"you can still open and download them. To add entries again, renew here: {link}\n\n{_support_lines()}\n"
+                )
+            try:
+                send_email(to, subject, body)
+            except Exception:
+                log.exception("Could not send the %s reminder for shop %s", kind, shop.id)
+                continue
+            shop.reminder_key = key
+            db.commit()
+            sent += 1
+    return sent
+
+
+def run_daily_tasks() -> None:
+    """Called hourly from the scheduler; each part is safe to repeat."""
+    for fn in (run_reminders,):
+        try:
+            fn()
+        except Exception:
+            log.exception("%s failed", fn.__name__)

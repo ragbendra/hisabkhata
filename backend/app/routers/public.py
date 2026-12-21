@@ -63,7 +63,10 @@ class AcceptIn(BaseModel):
 @router.get("/status")
 def status(db: Session = Depends(get_db)):
     """Lets the sign-in page decide whether to show the 'request access' link."""
-    return {"requests_open": all_settings(db)["requests_open"]}
+    return {
+        "requests_open": all_settings(db)["requests_open"],
+        "support": {"email": settings.support_email, "whatsapp": settings.support_whatsapp},
+    }
 
 
 @router.post("/request-access", status_code=201)

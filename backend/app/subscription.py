@@ -76,6 +76,7 @@ def subscription_payload(shop: Shop) -> dict:
         "access_until": aware(shop.access_until).isoformat() if shop.access_until else None,
         "access_until_date": aware(shop.access_until).astimezone(NPT).date().isoformat() if shop.access_until else None,
         "days_left": days_left(shop),
+        "deletion_requested_at": aware(shop.deletion_requested_at).isoformat() if shop.deletion_requested_at else None,
     }
 
 

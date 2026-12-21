@@ -16,7 +16,7 @@ from . import sms
 from .config import settings
 from .deps import admin_ip_allowed
 from .db import get_db
-from .jobs import run_weekly_email
+from .jobs import run_daily_tasks, run_weekly_email
 from .routers import (
     admin,
     admin_security,
@@ -34,6 +34,7 @@ from .routers import (
     signup,
     sms_reset,
     account,
+    account_delete,
     billing,
 )
 from .routers import settings as settings_router
@@ -63,8 +64,17 @@ async def lifespan(app: FastAPI):
             coalesce=True,  # after a sleep, run once, not once per missed slot
             misfire_grace_time=3600,
         )
+        scheduler.add_job(
+            run_daily_tasks,
+            "interval",
+            minutes=60,
+            id="daily_tasks",
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=3600,
+        )
         scheduler.start()
-        log.info("Scheduler started: weekly email check every 15 minutes")
+        log.info("Scheduler started: weekly email check every 15 minutes, reminders hourly")
     try:
         yield
     finally:
@@ -98,7 +108,7 @@ async def require_app_header(request: Request, call_next):
 api = APIRouter(prefix="/api")
 for module in (
     auth, users, entries, customers, corrections, fruit_names, khata, reports, settings_router, export,
-    bills, admin, admin_security, public, feedback, signup, sms_reset, account, billing,
+    bills, admin, admin_security, public, feedback, signup, sms_reset, account, account_delete, billing,
 ):
     api.include_router(module.router)
 

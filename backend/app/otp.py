@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from . import sms
 from .config import settings
-from .models import OtpCode
+from .models import OtpCode, SmsLog
 from .ratelimit import limiter
 from .security import hash_token
 from .sms import SmsError, send_sms  # send_sms is looked up here, so tests can replace it
@@ -62,8 +62,11 @@ def issue_code(db: Session, mobile: str, purpose: str = "signup") -> None:
     limiter.add("sms-day", 86400)
     try:
         send_sms(mobile, f"Your Hisab code is {code}. It works for {settings.otp_minutes} minutes.")
+        db.add(SmsLog(purpose=purpose[:20], mobile_masked=sms.mask(mobile), provider=sms.provider_name(), ok=True))
+        db.commit()
     except SmsError as e:
         log.error("SMS to %s failed: %s", sms.mask(mobile), e)
+        db.add(SmsLog(purpose=purpose[:20], mobile_masked=sms.mask(mobile), provider=sms.provider_name(), ok=False, error=str(e).replace(mobile, sms.mask(mobile))[:200]))
         db.delete(row)
         db.commit()
         raise HTTPException(503, "We could not send the SMS. Please try again in a few minutes.") from None
