@@ -1,3 +1,4 @@
+import SupportLinks from "./SupportLinks";
 import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useMe } from "../lib/queries";
@@ -49,6 +50,7 @@ export default function SubscriptionBanner() {
               <Link to="/settings" className="btn-secondary w-full">{t("downloadRecords")}</Link>
             </div>
           )}
+          <SupportLinks compact />
         </section>
       );
     }

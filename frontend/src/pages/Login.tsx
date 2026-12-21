@@ -10,6 +10,7 @@ import { api, ApiError } from "../lib/api";
 import { queryClient } from "../lib/queryClient";
 import { flushOutbox } from "../lib/sync";
 import { RequestAccessLink } from "./RequestAccess";
+import { LegalNote } from "./Legal";
 
 function Shell({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation();
@@ -128,6 +129,7 @@ export default function LoginPage({ offlineNotice }: { offlineNotice?: string })
           ) : (
             <RequestAccessLink />
           ))}
+        <LegalNote className="pt-1" />
       </form>
       )}
     </Shell>

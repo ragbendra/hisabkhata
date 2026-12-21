@@ -6,6 +6,7 @@ import { api } from "../lib/api";
 import { useFmt } from "../lib/format";
 import { ErrorBox, Spinner } from "../components/ui";
 import { IconBack } from "../components/icons";
+import { SupportBlock } from "../components/SupportLinks";
 
 /*
  * Activate / renew. There is no card or wallet connection: the owner pays Hisab's eSewa, Khalti or bank account,
@@ -214,6 +215,7 @@ export default function BillingPage() {
           </>
         )}
       </section>
+      <SupportBlock />
     </div>
   );
 }

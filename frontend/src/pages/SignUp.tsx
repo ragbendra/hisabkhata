@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../lib/api";
 import { setLang } from "../lib/i18n";
+import { LegalNote } from "./Legal";
 
 /* Open sign-up (/signup), built to match the Stitch screens: mobile number, SMS code, about your shop,
  * create a password, shop ready. Nothing is created until the password step.
@@ -446,6 +447,7 @@ export default function SignUpPage() {
             <span>{step === 1 ? t("suSendCode") : t("suNext")}</span>
             <Icon name="arrow_forward" />
           </button>
+          {step === 1 && <LegalNote className="pb-1 pt-1" />}
           {step === 1 && (
             <button type="button" className="inline-flex h-11 items-center justify-center gap-1.5 text-[13px] text-muted" onClick={() => nav("/")}>
               <span>{t("suHaveKhata")}</span>

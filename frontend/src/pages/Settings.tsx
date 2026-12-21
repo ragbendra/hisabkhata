@@ -5,6 +5,8 @@ import { Link, useNavigate } from "react-router-dom";
 import DeleteHelperButton from "../components/DeleteHelperButton";
 import DevicesList from "../components/DevicesList";
 import FeedbackForm from "../components/FeedbackForm";
+import SupportLinks from "../components/SupportLinks";
+import DeleteShopRequest from "../components/DeleteShopRequest";
 import LoginContactForm from "../components/LoginContactForm";
 import PasswordInput from "../components/PasswordInput";
 import ShopProfileForm from "../components/ShopProfileForm";
@@ -195,6 +197,21 @@ export default function SettingsPage() {
       </Section>
 
       <FeedbackForm />
+
+      <Section title={t("supportTitle")}>
+        <div className="card space-y-3">
+          <p className="muted text-sm">{t("supportHelp")}</p>
+          <SupportLinks />
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <Link to="/terms" className="font-semibold text-brand underline">{t("legalTerms")}</Link>
+            <Link to="/privacy" className="font-semibold text-brand underline">{t("legalPrivacy")}</Link>
+          </div>
+        </div>
+      </Section>
+
+      <Section title={t("delTitle")}>
+        <DeleteShopRequest />
+      </Section>
 
       <Section title={t("devicesTitle")}>
         <div className="card">

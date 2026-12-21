@@ -14,6 +14,7 @@ import { useMe } from "./lib/queries";
 
 const AdminApp = lazy(() => import("./pages/admin/AdminApp"));
 const RequestAccessPage = lazy(() => import("./pages/RequestAccess"));
+const LegalPage = lazy(() => import("./pages/Legal"));
 const JoinPage = lazy(() => import("./pages/Join"));
 const SignUpPage = lazy(() => import("./pages/SignUp"));
 const CustomersPage = lazy(() => import("./pages/Customers"));
@@ -22,7 +23,7 @@ const ArchivedPage = lazy(() => import("./pages/Archived"));
 const BillingPage = lazy(() => import("./pages/Billing"));
 
 // First path words of the shop app. Any other first word might be the secret admin address, so the server is asked.
-const SHOP_PATHS = new Set(["reset", "request-access", "join", "signup", "verify-email", "customers", "entry", "customer", "sales", "archived", "settings", "plan"]);
+const SHOP_PATHS = new Set(["reset", "request-access", "join", "signup", "verify-email", "customers", "entry", "customer", "sales", "archived", "settings", "plan", "terms", "privacy"]);
 const doorAnswers = new Map<string, boolean>();
 
 /** true = admin page, false = shop app, null = still asking. The installed app serves its own stored home page
@@ -74,6 +75,8 @@ export default function App() {
     return (
       <Suspense fallback={<Spinner />}>
         <Routes>
+          <Route path="/terms" element={<LegalPage kind="terms" />} />
+          <Route path="/privacy" element={<LegalPage kind="privacy" />} />
           <Route path="/reset" element={<ResetPage />} />
           <Route path="/request-access" element={<RequestAccessPage />} />
           <Route path="/join" element={<JoinPage />} />
@@ -90,6 +93,8 @@ export default function App() {
     <Suspense fallback={<Spinner />}>
       <Routes>
         <Route path="/verify-email" element={<VerifyEmailPage />} />
+        <Route path="/terms" element={<LegalPage kind="terms" />} />
+        <Route path="/privacy" element={<LegalPage kind="privacy" />} />
         <Route element={<Layout />}>
           <Route path="/" element={<KhataPage />} />
           <Route path="/customers" element={<CustomersPage />} />
