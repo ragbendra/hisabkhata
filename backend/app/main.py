@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from . import sms
 from .config import settings
-from .ratelimit import client_ip
+from .deps import admin_ip_allowed
 from .db import get_db
 from .jobs import run_weekly_email
 from .routers import (
@@ -34,6 +34,7 @@ from .routers import (
     signup,
     sms_reset,
     account,
+    billing,
 )
 from .routers import settings as settings_router
 from .routers import users
@@ -97,7 +98,7 @@ async def require_app_header(request: Request, call_next):
 api = APIRouter(prefix="/api")
 for module in (
     auth, users, entries, customers, corrections, fruit_names, khata, reports, settings_router, export,
-    bills, admin, admin_security, public, feedback, signup, sms_reset, account,
+    bills, admin, admin_security, public, feedback, signup, sms_reset, account, billing,
 ):
     api.include_router(module.router)
 
@@ -141,8 +142,7 @@ if _static.is_dir():
             return FileResponse(candidate, headers=_NO_CACHE)
         index = _static / "index.html"
         if path.split("/")[0] == settings.admin_path:
-            allowed = {x.strip() for x in settings.admin_allowed_ips.split(",") if x.strip()}
-            if not allowed or client_ip(request) in allowed:
+            if admin_ip_allowed(request):
                 # Only this address carries the marker that makes the app open the admin screens.
                 html = index.read_text(encoding="utf-8").replace("</head>", '<meta name="hisab-admin" content="1"></head>', 1)
                 return HTMLResponse(html, headers={"Cache-Control": "no-store"})

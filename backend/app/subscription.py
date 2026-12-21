@@ -8,7 +8,17 @@ from sqlalchemy.orm import Session
 from .models import PlatformSetting, Shop
 from .timeutil import NPT, aware, utcnow
 
-DEFAULT_SETTINGS = {"trial_days": "14", "invite_days": "7", "requests_open": "1"}
+DEFAULT_SETTINGS = {
+    "trial_days": "14",
+    "invite_days": "7",
+    "requests_open": "1",
+    # What a shop pays. 0 = not set yet: the shop is told to contact you instead of being shown a price.
+    "price_monthly": "0",
+    "price_yearly": "0",
+    # Free text shown to the owner on the pay screen: your eSewa / Khalti number, bank account, WhatsApp.
+    "pay_info": "",
+}
+PLAN_DAYS = {"monthly": 30, "yearly": 365}
 
 
 def get_setting(db: Session, key: str) -> str:
@@ -21,6 +31,9 @@ def all_settings(db: Session) -> dict:
         "trial_days": int(get_setting(db, "trial_days")),
         "invite_days": int(get_setting(db, "invite_days")),
         "requests_open": get_setting(db, "requests_open") == "1",
+        "price_monthly": int(get_setting(db, "price_monthly")),
+        "price_yearly": int(get_setting(db, "price_yearly")),
+        "pay_info": get_setting(db, "pay_info"),
     }
 
 

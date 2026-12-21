@@ -232,7 +232,9 @@ def test_reset_owner_password_link(admin):
 
 
 def test_settings_change_the_trial_length(admin):
-    assert admin.get("/admin/settings").json() == {"trial_days": 14, "invite_days": 7, "requests_open": True}
+    assert admin.get("/admin/settings").json() == {
+        "trial_days": 14, "invite_days": 7, "requests_open": True, "price_monthly": 0, "price_yearly": 0, "pay_info": "",
+    }
     admin.put("/admin/settings", {"trial_days": 30})
     made = admin.post("/admin/invites", {"send_email": False}).json()
     assert made["trial_days"] == 30

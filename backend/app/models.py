@@ -374,6 +374,25 @@ class SubscriptionPayment(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
+class PaymentClaim(Base):
+    """A shop owner says "I paid". It does nothing until the admin checks the money arrived and confirms it."""
+
+    __tablename__ = "payment_claims"
+    id: Mapped[uuid.UUID] = pk()
+    shop_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shops.id"), index=True)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(UUIDPK, nullable=True)
+    plan: Mapped[str] = mapped_column(String(10))  # monthly | yearly
+    amount: Mapped[Decimal] = mapped_column(Money)  # the price at the time, taken from the server, never from the browser
+    mode: Mapped[str] = mapped_column(String(10))  # esewa | khalti | bank | other
+    reference: Mapped[str] = mapped_column(String(80))  # transaction id or last digits the owner typed
+    note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    status: Mapped[str] = mapped_column(String(10), default="pending", server_default="pending")  # pending | confirmed | rejected
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    decision_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    payment_id: Mapped[uuid.UUID | None] = mapped_column(UUIDPK, nullable=True)
+
+
 class SecurityEvent(Base):
     """Who signed in or tried to, from where. Kept 90 days, then deleted. Read by the platform admin."""
 

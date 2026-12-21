@@ -28,3 +28,20 @@ def test_admin_path_is_validated():
     assert Settings(admin_path="/x7Kq-2mPz9/").admin_path == "x7Kq-2mPz9"
     with pytest.raises(ValueError):
         Settings(admin_path="a b")
+
+
+def test_admin_door_says_yes_only_for_the_real_path(monkeypatch):
+    monkeypatch.setattr(settings, "admin_path", "owner-door-7421")
+    c = Api()
+    assert c.get("/public/admin-door?slug=owner-door-7421").json() == {"admin": True}
+    assert c.get("/public/admin-door?slug=admin").json() == {"admin": False}
+    monkeypatch.setattr(settings, "admin_allowed_ips", "203.0.113.9")
+    assert c.get("/public/admin-door?slug=owner-door-7421").json() == {"admin": False}
+
+
+def test_admin_door_cannot_be_guessed_by_trying_many(monkeypatch):
+    monkeypatch.setattr(settings, "admin_path", "owner-door-7421")
+    c = Api()
+    for i in range(30):
+        c.get(f"/public/admin-door?slug=guess{i}")
+    assert c.get("/public/admin-door?slug=owner-door-7421").json() == {"admin": False}  # limited, so even the right one is refused

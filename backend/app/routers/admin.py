@@ -10,7 +10,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from .. import totp
@@ -24,11 +24,20 @@ from ..models import (
     AccessRequest,
     AdminSession,
     Feedback,
+    AuditLog,
     Customer,
+    EmailVerification,
+    FruitName,
     Invite,
+    Opening,
+    Payment,
+    PaymentClaim,
     PasswordReset,
     PlatformAdmin,
     Sale,
+    SaleLine,
+    SecurityEvent,
+    SecurityFlag,
     Shop,
     SubscriptionPayment,
     User,
@@ -37,6 +46,7 @@ from ..models import (
 from ..ratelimit import client_ip, limiter, too_many
 from ..security import hash_password, hash_token, new_token, verify_password
 from ..subscription import (
+    PLAN_DAYS,
     all_settings,
     end_of_day,
     extend,
@@ -312,31 +322,176 @@ class PaymentIn(BaseModel):
     note: str | None = Field(default=None, max_length=300)
 
 
-@router.post("/shops/{shop_id}/payments", status_code=201)
-def record_payment(
-    shop_id: UUID, body: PaymentIn, admin: PlatformAdmin = Depends(current_admin), db: Session = Depends(get_db)
-):
+def _apply_payment(db: Session, admin: PlatformAdmin, s: Shop, body: PaymentIn) -> SubscriptionPayment:
+    """Records a fee and moves the end date. Used by the manual form and by confirming a claim. Does not commit."""
     if body.mode not in MODES:
         raise HTTPException(422, "Unknown payment mode")
-    s = _get_shop(db, shop_id)
     before = _snap(s)
     if body.extend_days:
         extend(s, body.extend_days)
     if s.status == "trial":
         s.status = "active"  # a paying shop is no longer a trial
-    db.add(
-        SubscriptionPayment(
-            shop_id=s.id,
-            amount=body.amount,
-            mode=body.mode,
-            paid_on=body.paid_on or utcnow().date(),
-            extended_to=s.access_until,
-            note=(body.note or "").strip() or None,
-        )
+    pay = SubscriptionPayment(
+        shop_id=s.id,
+        amount=body.amount,
+        mode=body.mode,
+        paid_on=body.paid_on or utcnow().date(),
+        extended_to=s.access_until,
+        note=(body.note or "").strip() or None,
     )
+    db.add(pay)
     _log(db, admin, s, "admin_payment", before, {**_snap(s), "amount": str(body.amount), "mode": body.mode})
+    return pay
+
+
+@router.post("/shops/{shop_id}/payments", status_code=201)
+def record_payment(
+    shop_id: UUID, body: PaymentIn, admin: PlatformAdmin = Depends(current_admin), db: Session = Depends(get_db)
+):
+    s = _get_shop(db, shop_id)
+    _apply_payment(db, admin, s, body)
     db.commit()
     return _shop_row(db, s, _counts(db))
+
+
+# ---------------------------------------------------------------- payment claims ("I paid") and the payments list
+
+
+def _claim_out(c: PaymentClaim, shop_name: str) -> dict:
+    return {
+        "id": str(c.id),
+        "shop_id": str(c.shop_id),
+        "shop_name": shop_name,
+        "plan": c.plan,
+        "amount": str(Decimal(c.amount).quantize(Decimal("0.01"))),
+        "mode": c.mode,
+        "reference": c.reference,
+        "note": c.note,
+        "status": c.status,
+        "created_at": aware(c.created_at).isoformat(),
+        "decided_at": aware(c.decided_at).isoformat() if c.decided_at else None,
+        "decision_note": c.decision_note,
+    }
+
+
+@router.get("/payments")
+def payments_overview(_: PlatformAdmin = Depends(current_admin), db: Session = Depends(get_db)):
+    names = {s.id: s.name for s in db.scalars(select(Shop))}
+    pending = db.scalars(select(PaymentClaim).where(PaymentClaim.status == "pending").order_by(PaymentClaim.created_at))
+    decided = db.scalars(
+        select(PaymentClaim).where(PaymentClaim.status != "pending").order_by(PaymentClaim.decided_at.desc()).limit(30)
+    )
+    recent = db.scalars(select(SubscriptionPayment).order_by(SubscriptionPayment.created_at.desc()).limit(60))
+    return {
+        "pending": [_claim_out(c, names.get(c.shop_id, "(deleted shop)")) for c in pending],
+        "decided": [_claim_out(c, names.get(c.shop_id, "(deleted shop)")) for c in decided],
+        "recent": [
+            {
+                "id": str(p.id),
+                "shop_name": names.get(p.shop_id, "(deleted shop)"),
+                "amount": str(p.amount),
+                "mode": p.mode,
+                "paid_on": p.paid_on.isoformat(),
+                "extended_to": aware(p.extended_to).isoformat() if p.extended_to else None,
+                "note": p.note,
+            }
+            for p in recent
+        ],
+    }
+
+
+def _pending_claim(db: Session, claim_id: UUID) -> PaymentClaim:
+    c = db.get(PaymentClaim, claim_id)
+    if c is None:
+        raise HTTPException(404, "Claim not found")
+    if c.status != "pending":
+        raise HTTPException(409, f"This claim was already {c.status}")
+    return c
+
+
+class ConfirmIn(BaseModel):
+    extend_days: int | None = Field(default=None, ge=1, le=3660)  # empty = the plan's length
+    note: str | None = Field(default=None, max_length=300)
+
+
+@router.post("/claims/{claim_id}/confirm")
+def confirm_claim(
+    claim_id: UUID, body: ConfirmIn, admin: PlatformAdmin = Depends(current_admin), db: Session = Depends(get_db)
+):
+    c = _pending_claim(db, claim_id)
+    s = _get_shop(db, c.shop_id)
+    days = body.extend_days or PLAN_DAYS.get(c.plan, 30)
+    pay = _apply_payment(
+        db,
+        admin,
+        s,
+        PaymentIn(
+            amount=c.amount,
+            mode=c.mode,
+            extend_days=days,
+            note=f"{c.plan}, ref {c.reference}" + (f". {body.note}" if body.note else ""),
+        ),
+    )
+    db.flush()
+    c.status = "confirmed"
+    c.decided_at = utcnow()
+    c.decision_note = (body.note or "").strip() or None
+    c.payment_id = pay.id
+    db.commit()
+    return _claim_out(c, s.name)
+
+
+class RejectIn(BaseModel):
+    note: str | None = Field(default=None, max_length=300)
+
+
+@router.post("/claims/{claim_id}/reject")
+def reject_claim(
+    claim_id: UUID, body: RejectIn, admin: PlatformAdmin = Depends(current_admin), db: Session = Depends(get_db)
+):
+    c = _pending_claim(db, claim_id)
+    s = _get_shop(db, c.shop_id)
+    c.status = "rejected"
+    c.decided_at = utcnow()
+    c.decision_note = (body.note or "").strip() or None
+    _log(db, admin, s, "admin_claim_rejected", {}, {"reference": c.reference, "amount": str(c.amount)})
+    db.commit()
+    return _claim_out(c, s.name)
+
+
+# ---------------------------------------------------------------- delete a shop for good
+
+
+class DeleteShopIn(BaseModel):
+    confirm_name: str
+
+
+@router.post("/shops/{shop_id}/delete")
+def delete_shop(
+    shop_id: UUID, body: DeleteShopIn, admin: PlatformAdmin = Depends(current_admin), db: Session = Depends(get_db)
+):
+    """Removes the shop and everything that belongs to it. It cannot be undone, so the shop name must be typed."""
+    s = _get_shop(db, shop_id)
+    if body.confirm_name.strip() != s.name.strip():
+        raise HTTPException(422, "The shop name does not match. Nothing was deleted.")
+    name = s.name
+    sid = s.id
+    sale_ids = select(Sale.id).where(Sale.shop_id == sid)
+    cust_ids = select(Customer.id).where(Customer.shop_id == sid)
+    user_ids = select(User.id).where(User.shop_id == sid)
+    # children first, so no foreign key is ever left pointing at a deleted row
+    db.execute(delete(SaleLine).where(SaleLine.sale_id.in_(sale_ids)))
+    db.execute(delete(Opening).where(Opening.customer_id.in_(cust_ids)))
+    db.execute(delete(EmailVerification).where(EmailVerification.user_id.in_(user_ids)))
+    db.execute(delete(PasswordReset).where(PasswordReset.user_id.in_(user_ids)))
+    db.execute(delete(UserSession).where(UserSession.user_id.in_(user_ids)))
+    for model in (Feedback, Payment, Sale, Customer, FruitName, SubscriptionPayment, PaymentClaim, User, Invite, SecurityEvent, SecurityFlag, AuditLog):
+        db.execute(delete(model).where(model.shop_id == sid))
+    db.execute(delete(Shop).where(Shop.id == sid))
+    # the only trace left is a line with the name and the date, written after the shop's own log was removed
+    audit(db, sid, "shop", sid, "admin_shop_deleted", {"name": name}, {"by_admin": admin.email}, None)
+    db.commit()
+    return {"deleted": name}
 
 
 @router.post("/shops/{shop_id}/reset-owner-password")
@@ -565,6 +720,9 @@ class SettingsIn(BaseModel):
     trial_days: int | None = Field(default=None, ge=0, le=365)
     invite_days: int | None = Field(default=None, ge=1, le=60)
     requests_open: bool | None = None
+    price_monthly: int | None = Field(default=None, ge=0, le=10_000_000)
+    price_yearly: int | None = Field(default=None, ge=0, le=10_000_000)
+    pay_info: str | None = Field(default=None, max_length=800)
 
 
 @router.get("/settings")
@@ -580,5 +738,11 @@ def put_settings(body: SettingsIn, _: PlatformAdmin = Depends(current_admin), db
         set_setting(db, "invite_days", str(body.invite_days))
     if body.requests_open is not None:
         set_setting(db, "requests_open", "1" if body.requests_open else "0")
+    if body.price_monthly is not None:
+        set_setting(db, "price_monthly", str(body.price_monthly))
+    if body.price_yearly is not None:
+        set_setting(db, "price_yearly", str(body.price_yearly))
+    if body.pay_info is not None:
+        set_setting(db, "pay_info", body.pay_info.strip())
     db.commit()
     return all_settings(db)

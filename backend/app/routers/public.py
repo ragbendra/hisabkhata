@@ -2,15 +2,18 @@
 a request only adds a row for the admin to read, and an invite works once, for a person the admin chose."""
 
 import logging
+import secrets
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import get_db
+from ..deps import admin_ip_allowed
 from ..emailer import send_email
 from ..models import AccessRequest, Invite, Shop, User, UserSession
 from ..ratelimit import client_ip, limiter, too_many
@@ -21,6 +24,20 @@ from .auth import me_payload
 
 log = logging.getLogger("hisab.public")
 router = APIRouter(prefix="/public", tags=["public"])
+
+@router.get("/admin-door")
+def admin_door(request: Request, slug: str = ""):
+    """Does this address belong to the admin page? The installed app cannot be told by the server (its offline
+    copy of the page is served instead), so it asks. It answers only yes or no, never the address, is limited
+    per IP so the address cannot be guessed by trying, and honours the optional IP allow-list."""
+    no_store = {"Cache-Control": "no-store"}
+    key = f"door:{client_ip(request)}"
+    if limiter.blocked(key, 30, 3600):
+        return JSONResponse({"admin": False}, headers=no_store)
+    limiter.add(key, 3600)
+    ok = secrets.compare_digest(slug.encode()[:80], settings.admin_path.encode()) and admin_ip_allowed(request)
+    return JSONResponse({"admin": bool(ok)}, headers=no_store)
+
 
 MAX_OPEN_REQUESTS = 300  # a flood cannot grow the table without limit
 
