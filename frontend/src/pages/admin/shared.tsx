@@ -19,6 +19,7 @@ export interface ShopRow {
   bills: number;
   users: number;
   admin_notes: string | null;
+  deletion_requested_at?: string | null;
 }
 
 export interface ShopDetail extends ShopRow {
@@ -53,13 +54,18 @@ const PILL: Record<ShopRow["state"], string> = {
   suspended: "bg-owedtint text-owed",
 };
 
-export function StatePill({ shop }: { shop: Pick<ShopRow, "state" | "days_left"> }) {
+export function StatePill({ shop }: { shop: Pick<ShopRow, "state" | "days_left" | "deletion_requested_at"> }) {
   const label =
     shop.state === "trial" ? `Trial${shop.days_left != null ? ` · ${Math.max(shop.days_left, 0)}d left` : ""}`
     : shop.state === "active" ? (shop.days_left != null ? `Paid · ${shop.days_left}d left` : "Active")
     : shop.state === "expired" ? `Expired${shop.days_left != null ? ` ${Math.abs(shop.days_left)}d ago` : ""}`
     : "Suspended";
-  return <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${PILL[shop.state]}`}>{label}</span>;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${PILL[shop.state]}`}>{label}</span>
+      {shop.deletion_requested_at && <span className="rounded-full bg-owedtint px-2.5 py-0.5 text-xs font-semibold text-owed">Delete requested</span>}
+    </span>
+  );
 }
 
 export async function copyText(text: string): Promise<boolean> {

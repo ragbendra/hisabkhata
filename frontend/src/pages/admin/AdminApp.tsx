@@ -6,6 +6,7 @@ import { Spinner } from "../../components/ui";
 import { ApiError, api } from "../../lib/api";
 import Dashboard from "./Dashboard";
 import SecurityTab from "./Security";
+import LogsTab from "./Logs";
 import ShopPanel from "./ShopPanel";
 import { UsersTab } from "./Users";
 import { AdminDock, AIcon, PageHeader, QuickJump, type NavItem } from "./Chrome";
@@ -230,8 +231,8 @@ function AdminLogin({ offline }: { offline: boolean }) {
 
 // ---------------------------------------------------------------- shell with tabs
 
-type Tab = "dashboard" | "shops" | "payments" | "users" | "security" | "requests" | "feedback" | "invites" | "settings";
-const TAB_IDS: Tab[] = ["dashboard", "shops", "payments", "requests", "invites", "users", "security", "feedback", "settings"];
+type Tab = "dashboard" | "shops" | "payments" | "users" | "security" | "requests" | "feedback" | "invites" | "logs" | "settings";
+const TAB_IDS: Tab[] = ["dashboard", "shops", "payments", "requests", "invites", "users", "security", "feedback", "logs", "settings"];
 
 function AdminHome({ admin, onSignOut }: { admin: Admin; onSignOut: () => void }) {
   const fromHash = () => {
@@ -270,6 +271,7 @@ function AdminHome({ admin, onSignOut }: { admin: Admin; onSignOut: () => void }
     { id: "users", label: "Users", sub: "sign-ins and devices", icon: AIcon.users },
     { id: "security", label: "Security", sub: "flags and sign-in history", icon: AIcon.security },
     { id: "feedback", label: "Feedback", sub: "messages from shops", icon: AIcon.feedback, badge: unread || undefined },
+    { id: "logs", label: "Logs", sub: "admin actions and SMS", icon: AIcon.logs },
     { id: "settings", label: "Settings", sub: "trial days, two-step", icon: AIcon.settings },
   ];
   const cur = nav.find((n) => n.id === tab)!;
@@ -306,6 +308,7 @@ function AdminHome({ admin, onSignOut }: { admin: Admin; onSignOut: () => void }
         {tab === "requests" && <RequestsTab rows={reqs.data} loading={reqs.isLoading} />}
         {tab === "feedback" && <FeedbackTab rows={fb.data} loading={fb.isLoading} />}
         {tab === "invites" && <InvitesTab />}
+        {tab === "logs" && <LogsTab />}
         {tab === "settings" && <SettingsTab admin={admin} />}
       </main>
       {jump && <QuickJump items={nav} extra={[{ id: "out", label: "Sign out", run: onSignOut }]} onPick={(id) => setTab(id as Tab)} onClose={() => setJump(false)} />}

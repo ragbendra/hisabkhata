@@ -189,6 +189,11 @@ export default function ShopPanel({ shopId, onClose }: { shopId: string; onClose
 
           <section className="space-y-2 rounded-2xl border border-owed p-4">
             <h3 className="font-semibold text-owed">Delete this shop</h3>
+            {s.deletion_requested_at && (
+              <p className="rounded-xl bg-owedtint px-3 py-2 text-sm text-owed">
+                The owner asked for this shop to be deleted {ago(s.deletion_requested_at)}. Contact them, make sure they have their records, then delete it here.
+              </p>
+            )}
             <p className="text-sm text-muted">
               Suspending keeps everything and only blocks sign-in. Deleting removes the shop, its people, customers, bills, payments and history for good. It cannot be undone.
               Download their records first if they ask for them.
