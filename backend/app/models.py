@@ -77,6 +77,10 @@ class Shop(Base):
     access_until: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     admin_notes: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     created_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True, default=utcnow)
+    # "<access_until iso>:soon|ended": the last reminder email sent for this period, so none is sent twice.
+    reminder_key: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # Set when the owner asked to delete the shop; the shop is removed DELETE_GRACE_DAYS later unless cancelled.
+    deletion_requested_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
 class User(Base):
@@ -298,6 +302,19 @@ class AdminSession(Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class SmsLog(Base):
+    """One line per SMS the server tried to send. The number is stored masked, and the message text never."""
+
+    __tablename__ = "sms_log"
+    id: Mapped[uuid.UUID] = pk()
+    at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+    purpose: Mapped[str] = mapped_column(String(20))
+    mobile_masked: Mapped[str] = mapped_column(String(30))
+    provider: Mapped[str] = mapped_column(String(20))
+    ok: Mapped[bool] = mapped_column(Boolean, default=True)
+    error: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
 
 class PlatformSetting(Base):
