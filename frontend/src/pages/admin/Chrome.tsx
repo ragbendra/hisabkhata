@@ -22,6 +22,7 @@ export const AIcon = {
   feedback: (p: P) => <Svg {...p}><path d="M4.5 5h15v11h-8l-4.5 3.5V16h-2.5z" /><path d="M8.5 9.5h7M8.5 12.5h4" /></Svg>,
   invites: (p: P) => <Svg {...p}><rect x="3.5" y="5.5" width="17" height="13" rx="2.5" /><path d="m4.5 7.5 7.5 5.5 7.5-5.5" /></Svg>,
   settings: (p: P) => <Svg {...p}><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></Svg>,
+  payments: (p: P) => <Svg {...p}><rect x="3.5" y="6" width="17" height="12.5" rx="2.5" /><path d="M3.5 10h17" /><path d="M7 14.5h3" /></Svg>,
   more: (p: P) => <Svg {...p}><circle cx="6" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="18" cy="12" r="1.4" /></Svg>,
   search: (p: P) => <Svg {...p}><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></Svg>,
   logout: (p: P) => <Svg {...p}><path d="M9 4.5H6.5A2 2 0 0 0 4.5 6.5v11a2 2 0 0 0 2 2H9" /><path d="M14 8l4 4-4 4M18 12H9" /></Svg>,

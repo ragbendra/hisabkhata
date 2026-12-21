@@ -50,6 +50,28 @@ interface Platform {
   trial_days: number;
   invite_days: number;
   requests_open: boolean;
+  price_monthly: number;
+  price_yearly: number;
+  pay_info: string;
+}
+
+interface ClaimRow {
+  id: string;
+  shop_name: string;
+  plan: string;
+  amount: string;
+  mode: string;
+  reference: string;
+  note: string | null;
+  status: string;
+  created_at: string;
+  decided_at: string | null;
+  decision_note: string | null;
+}
+interface PaymentsData {
+  pending: ClaimRow[];
+  decided: ClaimRow[];
+  recent: { id: string; shop_name: string; amount: string; mode: string; paid_on: string; extended_to: string | null; note: string | null }[];
 }
 
 export default function AdminApp() {
@@ -208,8 +230,8 @@ function AdminLogin({ offline }: { offline: boolean }) {
 
 // ---------------------------------------------------------------- shell with tabs
 
-type Tab = "dashboard" | "shops" | "users" | "security" | "requests" | "feedback" | "invites" | "settings";
-const TAB_IDS: Tab[] = ["dashboard", "shops", "requests", "invites", "users", "security", "feedback", "settings"];
+type Tab = "dashboard" | "shops" | "payments" | "users" | "security" | "requests" | "feedback" | "invites" | "settings";
+const TAB_IDS: Tab[] = ["dashboard", "shops", "payments", "requests", "invites", "users", "security", "feedback", "settings"];
 
 function AdminHome({ admin, onSignOut }: { admin: Admin; onSignOut: () => void }) {
   const fromHash = () => {
@@ -237,9 +259,12 @@ function AdminHome({ admin, onSignOut }: { admin: Admin; onSignOut: () => void }
   const waiting = reqs.data?.length ?? 0;
   const fb = useQuery({ queryKey: ["admin-feedback"], queryFn: () => api<FeedbackRow[]>("/admin/feedback?status=new"), refetchInterval: 60_000, refetchOnMount: "always" });
   const unread = fb.data?.length ?? 0;
+  const pay = useQuery({ queryKey: ["admin-payments"], queryFn: () => api<PaymentsData>("/admin/payments"), refetchInterval: 60_000, refetchOnMount: "always" });
+  const toCheck = pay.data?.pending.length ?? 0;
   const nav: (NavItem & { id: Tab })[] = [
     { id: "dashboard", label: "Overview", sub: "numbers and graphs", icon: AIcon.dashboard },
     { id: "shops", label: "Shops", sub: "every shop, trial and paid", icon: AIcon.shops },
+    { id: "payments", label: "Payments", sub: "check and confirm what shops paid", icon: AIcon.payments, badge: toCheck || undefined },
     { id: "requests", label: "Requests", sub: "people asking for access", icon: AIcon.requests, badge: waiting || undefined },
     { id: "invites", label: "Invites", sub: "invite links", icon: AIcon.invites },
     { id: "users", label: "Users", sub: "sign-ins and devices", icon: AIcon.users },
@@ -275,6 +300,7 @@ function AdminHome({ admin, onSignOut }: { admin: Admin; onSignOut: () => void }
         <PageHeader title={cur.label} sub={cur.sub} />
         {tab === "dashboard" && <Dashboard onOpenSecurity={() => setTab("security")} />}
         {tab === "shops" && <ShopsTab />}
+        {tab === "payments" && <PaymentsTab data={pay.data} loading={pay.isLoading} />}
         {tab === "users" && <UsersTab />}
         {tab === "security" && <SecurityTab />}
         {tab === "requests" && <RequestsTab rows={reqs.data} loading={reqs.isLoading} />}
@@ -556,10 +582,105 @@ function InvitesTab() {
 
 // ---------------------------------------------------------------- settings and two-step sign-in
 
+function PaymentsTab({ data, loading }: { data?: PaymentsData; loading: boolean }) {
+  const qc = useQueryClient();
+  const [err, setErr] = useState<string | null>(null);
+  const [days, setDays] = useState<Record<string, string>>({});
+  const [reason, setReason] = useState<Record<string, string>>({});
+  const done = () => {
+    setErr(null);
+    void qc.invalidateQueries({ queryKey: ["admin-payments"] });
+    void qc.invalidateQueries({ queryKey: ["admin-shops"] });
+  };
+  const decide = useMutation({
+    mutationFn: ({ id, ok }: { id: string; ok: boolean }) =>
+      api(`/admin/claims/${id}/${ok ? "confirm" : "reject"}`, {
+        body: ok ? { extend_days: days[id] ? Number(days[id]) : undefined } : { note: reason[id]?.trim() || undefined },
+      }),
+    onSuccess: done,
+    onError: (e) => setErr(errMsg(e)),
+  });
+  if (loading || !data) return <Spinner />;
+  return (
+    <div className="space-y-6">
+      <section className="space-y-3">
+        <h2 className="sec-title pl-1">To check ({data.pending.length})</h2>
+        {data.pending.length === 0 && <p className="rounded-2xl bg-surface p-6 text-center text-muted ring-1 ring-line">Nothing waiting. When a shop sends a payment note it appears here.</p>}
+        {err && <p role="alert" className="text-sm text-owed">{err}</p>}
+        <div className="grid gap-3 lg:grid-cols-2">
+          {data.pending.map((c) => (
+            <article key={c.id} className="space-y-3 rounded-2xl border-l-4 border-l-gold bg-surface p-4 ring-1 ring-line">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-semibold">{c.shop_name}</p>
+                  <p className="text-sm text-muted">{ago(c.created_at)}</p>
+                </div>
+                <p className="shrink-0 whitespace-nowrap font-serif text-xl font-semibold">Rs {Number(c.amount).toLocaleString("en-IN")}</p>
+              </div>
+              <p className="text-sm">
+                <b className="capitalize">{c.plan}</b> · {c.mode} · reference <b className="break-all">{c.reference}</b>
+                {c.note ? <span className="block text-muted">{c.note}</span> : null}
+              </p>
+              <p className="rounded-xl bg-tint px-3 py-2 text-xs text-muted">Open your {c.mode} app and check this amount and reference really arrived before confirming.</p>
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="w-28">
+                  <label className="label text-xs">Days to add</label>
+                  <input className="field !min-h-[44px]" inputMode="numeric" placeholder={c.plan === "yearly" ? "365" : "30"} value={days[c.id] ?? ""} onChange={(e) => setDays({ ...days, [c.id]: e.target.value })} />
+                </div>
+                <button className="btn-primary flex-1" disabled={decide.isPending} onClick={() => decide.mutate({ id: c.id, ok: true })}>Confirm and extend</button>
+              </div>
+              <div className="flex gap-2">
+                <input className="field !min-h-[44px] flex-1" placeholder="Reason if not received (shown to the shop)" maxLength={300} value={reason[c.id] ?? ""} onChange={(e) => setReason({ ...reason, [c.id]: e.target.value })} />
+                <button className="btn-secondary !text-owed" disabled={decide.isPending} onClick={() => decide.mutate({ id: c.id, ok: false })}>Reject</button>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="sec-title pl-1">Confirmed payments</h2>
+        {data.recent.length === 0 ? (
+          <p className="muted px-1">None yet.</p>
+        ) : (
+          <ul className="overflow-hidden rounded-2xl bg-surface ring-1 ring-line divide-y divide-line">
+            {data.recent.map((p) => (
+              <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                <span className="min-w-0">
+                  <span className="block font-semibold">{p.shop_name}</span>
+                  <span className="block truncate text-xs text-muted">{p.mode}{p.note ? ` · ${p.note}` : ""}</span>
+                </span>
+                <span className="shrink-0 text-right">
+                  <span className="block whitespace-nowrap font-semibold">Rs {Number(p.amount).toLocaleString("en-IN")}</span>
+                  <span className="block text-xs text-muted">{fmtDate(p.paid_on)}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {data.decided.some((c) => c.status === "rejected") && (
+        <section className="space-y-2">
+          <h2 className="sec-title pl-1">Rejected notes</h2>
+          <ul className="overflow-hidden rounded-2xl bg-surface ring-1 ring-line divide-y divide-line">
+            {data.decided.filter((c) => c.status === "rejected").map((c) => (
+              <li key={c.id} className="px-4 py-3 text-sm">
+                <b>{c.shop_name}</b> · Rs {Number(c.amount).toLocaleString("en-IN")} · {c.reference}
+                {c.decision_note ? <span className="block text-xs text-muted">{c.decision_note}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
 function SettingsTab({ admin }: { admin: Admin }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["admin-settings"], queryFn: () => api<Platform>("/admin/settings") });
-  const [draft, setDraft] = useState<{ trial: string; invite: string } | null>(null);
+  const [draft, setDraft] = useState<{ trial: string; invite: string; monthly: string; yearly: string; info: string } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const save = useMutation({
@@ -573,7 +694,7 @@ function SettingsTab({ admin }: { admin: Admin }) {
   });
   if (!q.data) return <Spinner />;
   const s = q.data;
-  const d = draft ?? { trial: String(s.trial_days), invite: String(s.invite_days) };
+  const d = draft ?? { trial: String(s.trial_days), invite: String(s.invite_days), monthly: String(s.price_monthly), yearly: String(s.price_yearly), info: s.pay_info };
   return (
     <div className="space-y-4">
       <div className="card space-y-3">
@@ -586,6 +707,21 @@ function SettingsTab({ admin }: { admin: Admin }) {
           <label className="label">Invite link valid for (days)</label>
           <input className="field" inputMode="numeric" value={d.invite} onChange={(e) => setDraft({ ...d, invite: e.target.value })} />
         </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="label">Monthly price (Rs, 30 days)</label>
+            <input className="field" inputMode="numeric" value={d.monthly} onChange={(e) => setDraft({ ...d, monthly: e.target.value })} />
+          </div>
+          <div>
+            <label className="label">Yearly price (Rs, 365 days)</label>
+            <input className="field" inputMode="numeric" value={d.yearly} onChange={(e) => setDraft({ ...d, yearly: e.target.value })} />
+          </div>
+        </div>
+        <p className="muted">A price of 0 hides that plan. With both at 0, shops are told to contact you instead of seeing a price.</p>
+        <div>
+          <label className="label">Payment details shown to shops (your eSewa / Khalti number, bank account, WhatsApp)</label>
+          <textarea className="field !h-auto min-h-[110px] py-3" maxLength={800} value={d.info} onChange={(e) => setDraft({ ...d, info: e.target.value })} placeholder={"eSewa: 98XXXXXXXX (Your Name)\nKhalti: 98XXXXXXXX\nBank: ABC Bank, A/C 0000000000\nWhatsApp: 98XXXXXXXX"} />
+        </div>
         <label className="flex items-center gap-3">
           <input type="checkbox" className="h-5 w-5" checked={s.requests_open} onChange={(e) => save.mutate({ requests_open: e.target.checked })} />
           <span>Accept access requests (shows the request form)</span>
@@ -593,7 +729,7 @@ function SettingsTab({ admin }: { admin: Admin }) {
         {err && <p role="alert" className="text-sm text-owed">{err}</p>}
         {msg && <p role="status" className="text-sm text-recv">{msg}</p>}
         <button className="btn-primary w-full" disabled={save.isPending}
-          onClick={() => save.mutate({ trial_days: Number(d.trial), invite_days: Number(d.invite) })}>
+          onClick={() => save.mutate({ trial_days: Number(d.trial), invite_days: Number(d.invite), price_monthly: Number(d.monthly) || 0, price_yearly: Number(d.yearly) || 0, pay_info: d.info })}>
           Save
         </button>
         <p className="muted">After a trial or paid period ends a shop becomes read-only: they can look and export, but not add or change entries.</p>

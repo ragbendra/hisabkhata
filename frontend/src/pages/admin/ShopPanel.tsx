@@ -16,6 +16,7 @@ export default function ShopPanel({ shopId, onClose }: { shopId: string; onClose
   const [err, setErr] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [activity, setActivity] = useState(false);
+  const [del, setDel] = useState<string | null>(null); // typed shop name while the delete box is open
 
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["admin-shop", shopId] });
@@ -184,6 +185,39 @@ export default function ShopPanel({ shopId, onClose }: { shopId: string; onClose
                 </li>
               ))}
             </ul>
+          </section>
+
+          <section className="space-y-2 rounded-2xl border border-owed p-4">
+            <h3 className="font-semibold text-owed">Delete this shop</h3>
+            <p className="text-sm text-muted">
+              Suspending keeps everything and only blocks sign-in. Deleting removes the shop, its people, customers, bills, payments and history for good. It cannot be undone.
+              Download their records first if they ask for them.
+            </p>
+            {del === null ? (
+              <button className="btn-secondary w-full !text-owed" onClick={() => setDel("")}>Delete shop permanently…</button>
+            ) : (
+              <>
+                <label className="label" htmlFor="del-name">Type the shop name <b>{s.name}</b> to confirm</label>
+                <input id="del-name" className="field" autoComplete="off" value={del} onChange={(e) => setDel(e.target.value)} />
+                <div className="flex gap-2">
+                  <button className="btn-secondary flex-1" onClick={() => setDel(null)}>Cancel</button>
+                  <button
+                    className="btn-danger flex-1"
+                    disabled={run.isPending || del.trim() !== s.name.trim()}
+                    onClick={() =>
+                      run.mutate(async () => {
+                        await api(`/admin/shops/${s.id}/delete`, { body: { confirm_name: del } });
+                        void qc.invalidateQueries({ queryKey: ["admin-shops"] });
+                        void qc.invalidateQueries({ queryKey: ["admin-dashboard"] });
+                        onClose();
+                      })
+                    }
+                  >
+                    Delete for good
+                  </button>
+                </div>
+              </>
+            )}
           </section>
         </div>
       )}
