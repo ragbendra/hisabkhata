@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import DeleteHelperButton from "../components/DeleteHelperButton";
 import DevicesList from "../components/DevicesList";
 import FeedbackForm from "../components/FeedbackForm";
@@ -13,7 +13,7 @@ import { api, apiBlob } from "../lib/api";
 import { setLang } from "../lib/i18n";
 import { clearLocalData } from "../lib/db";
 import { useFmt } from "../lib/format";
-import { useFruitNames, useSettings, useUsers } from "../lib/queries";
+import { useFruitNames, useMe, useSettings, useUsers } from "../lib/queries";
 
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 
@@ -107,6 +107,10 @@ export default function SettingsPage() {
     <div className="space-y-1 pt-2">
       {msg && <p role="status" className="card bg-tint text-recv">{msg}</p>}
       {err && <p role="alert" className="card bg-owedtint text-owed">{err}</p>}
+
+      <Section title={t("planAndBilling")}>
+        <PlanRows />
+      </Section>
 
       <Section title={t("shop")}>
         <ShopForm key={`${s.name}-${s.next_bill_no}`} name={s.name} next={s.next_bill_no} onSave={(b) => save.mutate(b)} />
@@ -221,5 +225,36 @@ function ShopForm({ name, next, onSave }: { name: string; next: number; onSave: 
       <div><label className="label">{t("nextBillNo")}</label><input className="field" inputMode="numeric" value={b} onChange={(e) => setB(e.target.value)} required /></div>
       <button className="btn-primary w-full">{t("save")}</button>
     </form>
+  );
+}
+
+
+/** Stitch "Your plan" and "Payment history" rows. Both open the plan page. */
+function PlanRows() {
+  const { t } = useTranslation();
+  const me = useMe();
+  const sub = (me.data as unknown as { subscription?: { state: string; days_left: number | null } } | undefined)?.subscription;
+  const left = sub?.days_left ?? null;
+  const badge =
+    !sub ? null
+    : sub.state === "expired" ? { text: t("subEndedTitle"), cls: "bg-owedtint text-owed" }
+    : sub.state === "trial" ? { text: t("subTrialDays", { n: left ?? 0 }), cls: left != null && left <= 3 ? "bg-warntint text-warn" : "bg-tint text-brand" }
+    : left != null && left <= 7 ? { text: t("subPlanEnding", { n: left }), cls: "bg-warntint text-warn" }
+    : { text: t("planActive"), cls: "bg-tint text-recv" };
+  const row = "flex min-h-[60px] items-center justify-between gap-3 px-4 py-3";
+  return (
+    <div className="card-list overflow-hidden">
+      <Link to="/plan" className={`${row} hover:bg-tint`}>
+        <span className="font-semibold">{t("yourPlan")}</span>
+        <span className="flex items-center gap-2">
+          {badge && <span className={`rounded-full px-3 py-1 text-xs font-semibold ${badge.cls}`}>{badge.text}</span>}
+          <span aria-hidden className="text-muted">›</span>
+        </span>
+      </Link>
+      <Link to="/plan#history" className={`${row} hover:bg-tint`}>
+        <span className="font-semibold">{t("payHistory")}</span>
+        <span aria-hidden className="text-muted">›</span>
+      </Link>
+    </div>
   );
 }
