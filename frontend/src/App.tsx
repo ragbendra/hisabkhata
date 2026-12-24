@@ -21,9 +21,11 @@ const CustomersPage = lazy(() => import("./pages/Customers"));
 const VerifyEmailPage = lazy(() => import("./pages/VerifyEmail"));
 const ArchivedPage = lazy(() => import("./pages/Archived"));
 const BillingPage = lazy(() => import("./pages/Billing"));
+const SuppliersPage = lazy(() => import("./pages/Suppliers"));
+const SupplierPage = lazy(() => import("./pages/Supplier"));
 
 // First path words of the shop app. Any other first word might be the secret admin address, so the server is asked.
-const SHOP_PATHS = new Set(["reset", "request-access", "join", "signup", "verify-email", "customers", "entry", "customer", "sales", "archived", "settings", "plan", "terms", "privacy"]);
+const SHOP_PATHS = new Set(["reset", "request-access", "join", "signup", "verify-email", "customers", "entry", "customer", "sales", "archived", "suppliers", "settings", "plan", "terms", "privacy"]);
 const doorAnswers = new Map<string, boolean>();
 
 /** true = admin page, false = shop app, null = still asking. The installed app serves its own stored home page
@@ -101,6 +103,8 @@ export default function App() {
           <Route path="/entry" element={<NewEntryPage />} />
           <Route path="/customer/:id" element={<CustomerPage />} />
           <Route path="/sales" element={<SalesPage />} />
+          <Route path="/suppliers" element={owner ? <SuppliersPage /> : <Navigate to="/" replace />} />
+          <Route path="/suppliers/:id" element={owner ? <SupplierPage /> : <Navigate to="/" replace />} />
           <Route path="/archived" element={owner ? <ArchivedPage /> : <Navigate to="/" replace />} />
           <Route path="/settings" element={owner ? <SettingsPage /> : <Navigate to="/" replace />} />
           <Route path="/plan" element={owner ? <BillingPage /> : <Navigate to="/" replace />} />

@@ -114,7 +114,7 @@ export default function Layout() {
       {!onEntry && (
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
         <div className="mx-auto grid max-w-xl grid-cols-4 gap-1 px-2 py-1">
-          <NavLink to="/" end className={tab}>
+          <NavLink to="/" end className={({ isActive }) => tab({ isActive: isActive || loc.pathname.startsWith("/suppliers") })}>
             <IconBook />
             {t("navKhata")}
           </NavLink>

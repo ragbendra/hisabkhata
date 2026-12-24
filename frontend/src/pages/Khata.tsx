@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { CratesOutSummary } from "../components/CratesBadge";
 import CustomerRow from "../components/CustomerRow";
+import { KhataSwitch, SupplierStrip } from "../components/SupplierBits";
 import UndoBar from "../components/UndoBar";
 import { IconChevron, IconSearch } from "../components/icons";
 import { ErrorBox, Modal, Section, Spinner } from "../components/ui";
@@ -56,6 +57,8 @@ export default function KhataPage() {
     <div className="space-y-1">
       <UndoBar />
 
+      {owner && <KhataSwitch on="customers" />}
+
       {me.role === "owner" && archived && archived.count > 0 && (
         <Link to="/archived" className="card mb-3 flex items-center justify-between text-sm">
           <span>
@@ -98,6 +101,8 @@ export default function KhataPage() {
         <div className="mt-2 text-sm text-muted">{t("customersOwe", { n: f.digits(totals.count) })}</div>
         <CratesOutSummary crates={k.crates_out} holders={k.crates_holders} />
       </div>
+
+      {owner && <SupplierStrip />}
 
       {/* FR-20 */}
       {owner && k.possible_duplicates && k.possible_duplicates.length > 0 && (
