@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
+import BillList from "../components/BillList";
 import { KhataSwitch } from "../components/SupplierBits";
 import { IconSearch, initial } from "../components/icons";
 import { ErrorBox, Spinner } from "../components/ui";
@@ -24,7 +25,14 @@ export default function SuppliersPage() {
   const [filter, setFilter] = useState<Filter>("all");
 
   if (isLoading) return <Spinner />;
-  if (!data) return <ErrorBox error={error} />;
+  if (!data)
+    return (
+      <div className="space-y-4">
+        <ErrorBox error={error} />
+        <Link to="/suppliers/bills/new" className="btn-primary w-full">+ {t("supAddBill")}</Link>
+        <BillList showNeeds />
+      </div>
+    );
 
   const toPay = parseFloat(data.total_to_pay);
   const paid = parseFloat(data.total_paid);
@@ -52,9 +60,8 @@ export default function SuppliersPage() {
         </div>
       </section>
 
-      {data.needs_details > 0 && (
-        <div className="card bg-warntint text-sm font-semibold text-warn">{t("supNeedsDetailsCount", { n: f.digits(data.needs_details) })}</div>
-      )}
+      <Link to="/suppliers/bills/new" className="btn-primary w-full">+ {t("supAddBill")}</Link>
+      <BillList showNeeds />
 
       <div className="relative">
         <IconSearch size={20} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />

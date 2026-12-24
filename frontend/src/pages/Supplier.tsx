@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
+import BillList from "../components/BillList";
 import { IconBack } from "../components/icons";
 import { ErrorBox, Spinner } from "../components/ui";
 import { useFmt } from "../lib/format";
@@ -42,15 +43,15 @@ export default function SupplierPage() {
         </div>
       </div>
 
-      {data.needs_details > 0 && (
-        <div className="card bg-warntint text-sm font-semibold text-warn">{t("supNeedsDetailsCount", { n: f.digits(data.needs_details) })}</div>
-      )}
+      <BillList supplierId={data.id} />
 
       <section className="card bg-warntint text-warn">
         <span className="block text-sm">{balance < 0 ? t("supAdvance") : balance > 0 ? t("supToPay") : t("supPaid")}</span>
         <span className="money block text-3xl">{f.money(balance)}</span>
         {data.oldest_unpaid_date && <span className="block text-sm">{t("supOldest", { date: f.date(data.oldest_unpaid_date) })}</span>}
       </section>
+
+      <Link to={`/suppliers/bills/new?supplier=${data.id}`} className="btn-primary w-full">+ {t("supAddBill")}</Link>
 
       {months.length === 0 && <p className="card muted text-center">{t("supNoBill")}</p>}
       {months.map((m) => (
@@ -72,7 +73,7 @@ export default function SupplierPage() {
               const unpaid = parseFloat(row.to_pay ?? "0") > 0;
               const more = row.items.length - 1;
               return (
-                <div key={row.id} className={`card flex items-center justify-between gap-3 ${unpaid || row.needs_details ? "border-l-4 border-l-gold" : ""}`}>
+                <Link key={row.id} to={`/suppliers/bills/${row.id}`} className={`card flex items-center justify-between gap-3 ${unpaid || row.needs_details ? "border-l-4 border-l-gold" : ""}`}>
                   <span className="min-w-0">
                     <span className="block truncate font-semibold">
                       {row.items[0] ? row.items[0].fruit_name + (more > 0 ? ` +${f.digits(more)}` : "") : t("supNeedsDetails")}
@@ -91,7 +92,7 @@ export default function SupplierPage() {
                     {row.total !== null && <span className="money block">{f.money(row.total)}</span>}
                     <span className="block text-xs font-medium text-warn">{t("supBal")}: {running(row.balance_after)}</span>
                   </span>
-                </div>
+                </Link>
               );
             })}
           </div>

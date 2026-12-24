@@ -23,6 +23,7 @@ const ArchivedPage = lazy(() => import("./pages/Archived"));
 const BillingPage = lazy(() => import("./pages/Billing"));
 const SuppliersPage = lazy(() => import("./pages/Suppliers"));
 const SupplierPage = lazy(() => import("./pages/Supplier"));
+const SupplierBillPage = lazy(() => import("./pages/SupplierBill"));
 
 // First path words of the shop app. Any other first word might be the secret admin address, so the server is asked.
 const SHOP_PATHS = new Set(["reset", "request-access", "join", "signup", "verify-email", "customers", "entry", "customer", "sales", "archived", "suppliers", "settings", "plan", "terms", "privacy"]);
@@ -103,6 +104,8 @@ export default function App() {
           <Route path="/entry" element={<NewEntryPage />} />
           <Route path="/customer/:id" element={<CustomerPage />} />
           <Route path="/sales" element={<SalesPage />} />
+          <Route path="/suppliers/bills/new" element={owner ? <SupplierBillPage key="new" /> : <Navigate to="/" replace />} />
+          <Route path="/suppliers/bills/:billId" element={owner ? <SupplierBillPage /> : <Navigate to="/" replace />} />
           <Route path="/suppliers" element={owner ? <SuppliersPage /> : <Navigate to="/" replace />} />
           <Route path="/suppliers/:id" element={owner ? <SupplierPage /> : <Navigate to="/" replace />} />
           <Route path="/archived" element={owner ? <ArchivedPage /> : <Navigate to="/" replace />} />

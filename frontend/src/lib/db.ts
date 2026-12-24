@@ -14,6 +14,21 @@ export interface OutboxRow {
   error?: string;
 }
 
+/** A supplier bill change waiting to be sent. Kept apart so customer balances never see it. */
+export interface SupplierRow {
+  id: string;
+  billId: string;
+  kind: "supplier" | "bill" | "photo";
+  method: "POST" | "PATCH" | "PUT" | "DELETE";
+  path: string;
+  body?: unknown;
+  photoId?: string;
+  queuedAt: number;
+  sending?: boolean;
+  failed?: boolean;
+  error?: string;
+}
+
 export interface DraftRow {
   key: string;
   data: unknown;
@@ -30,6 +45,7 @@ class FruitKhataDb extends Dexie {
   outbox!: Table<OutboxRow, string>;
   drafts!: Table<DraftRow, string>;
   cache!: Table<CacheRow, string>;
+  supplierOutbox!: Table<SupplierRow, string>;
 
   constructor() {
     super("fruit-khata");
@@ -38,6 +54,7 @@ class FruitKhataDb extends Dexie {
       drafts: "key",
       cache: "key",
     });
+    this.version(2).stores({ supplierOutbox: "id, queuedAt" });
   }
 }
 

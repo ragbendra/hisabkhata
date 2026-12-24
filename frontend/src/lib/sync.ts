@@ -86,10 +86,33 @@ export async function flushOutbox(): Promise<void> {
         break;
       }
     }
+    if (await flushSupplierOutbox()) sentAny = true;
   } finally {
     flushing = false;
   }
   if (sentAny) queryClient.invalidateQueries();
+}
+
+/** Supplier changes, oldest first, after the customer entries. A refused bill holds back only its own changes. */
+async function flushSupplierOutbox(): Promise<boolean> {
+  let sent = false;
+  for (;;) {
+    const rows = await db.supplierOutbox.orderBy("queuedAt").toArray();
+    const held = new Set(rows.filter((r) => r.failed).map((r) => r.billId));
+    const row = rows.find((r) => !held.has(r.billId));
+    if (!row) return sent;
+    await db.supplierOutbox.update(row.id, { sending: true });
+    try {
+      await api(row.path, { method: row.method, body: row.body });
+      await db.supplierOutbox.delete(row.id);
+      sent = true;
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : 0;
+      const refused = status >= 400 && status < 500 && ![401, 402, 408, 429].includes(status);
+      await db.supplierOutbox.update(row.id, { sending: false, failed: refused, error: refused ? (e as Error).message : undefined });
+      if (!refused) return sent;
+    }
+  }
 }
 
 export async function retryFailed(id: string) {
@@ -128,7 +151,7 @@ export function oldestWaitingMs(rows: OutboxRow[]): number {
 
 export function startSync() {
   // a crash in the middle of a send must not leave rows stuck in "sending"
-  void db.outbox.toCollection().modify({ sending: false }).then(() => flushOutbox());
+  void Promise.all([db.outbox.toCollection().modify({ sending: false }), db.supplierOutbox.toCollection().modify({ sending: false })]).then(() => flushOutbox());
   window.addEventListener("online", () => void flushOutbox());
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") void flushOutbox();
