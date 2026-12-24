@@ -47,8 +47,9 @@ export interface SupplierPaymentLine extends Line {
 
 export type SupplierDetail = SupplierTotals & { timeline: (SupplierBillLine | SupplierPaymentLine)[] };
 
-export const useSuppliers = (enabled = true) =>
-  useQuery({ queryKey: ["suppliers"], queryFn: () => fetchWithCache<SupplierList>("suppliers", "/suppliers"), enabled });
+/** retryOnMount: false for readers that mount inside a page's error state, or each mount would restart the failed load. */
+export const useSuppliers = (enabled = true, retryOnMount = true) =>
+  useQuery({ queryKey: ["suppliers"], queryFn: () => fetchWithCache<SupplierList>("suppliers", "/suppliers"), enabled, retryOnMount });
 
 export const useSupplier = (id: string) =>
   useQuery({ queryKey: ["supplier", id], queryFn: () => fetchWithCache<SupplierDetail>(`supplier:${id}`, `/suppliers/${id}`) });

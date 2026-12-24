@@ -80,7 +80,7 @@ function overlay(server: Bill[], rows: SupplierRow[]): Bill[] {
 export function useBills() {
   const query = useQuery({ queryKey: ["supplier-bills"], queryFn: () => fetchWithCache<Bill[]>("supplier-bills", "/supplier-bills") });
   const rows = useLiveQuery(() => db.supplierOutbox.orderBy("queuedAt").toArray(), []);
-  const suppliers = useSuppliers();
+  const suppliers = useSuppliers(true, false);
   const names = [
     ...(suppliers.data?.suppliers ?? []),
     ...(rows ?? []).filter((r) => r.kind === "supplier").map((r) => r.body as { id: string; name: string; phone: string | null }),
