@@ -15,10 +15,12 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     String,
     Text,
     TypeDecorator,
+    UniqueConstraint,
     Uuid,
     text,
 )
@@ -440,3 +442,80 @@ class SecurityFlag(Base):
     detail: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+# ---------------------------------------------------------------- suppliers (money the shop owes; never part of the customer ledger)
+
+
+class Supplier(Base):
+    __tablename__ = "supplier"
+    id: Mapped[uuid.UUID] = pk()
+    shop_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shops.id"))
+    name: Mapped[str] = mapped_column(String(200))
+    phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    __table_args__ = (Index("ix_supplier_shop", "shop_id"),)
+
+
+class SupplierBill(Base):
+    """A photo-only bill has no supplier and no items yet ("Needs details")."""
+
+    __tablename__ = "supplier_bill"
+    id: Mapped[uuid.UUID] = pk()
+    shop_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shops.id"))
+    supplier_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("supplier.id"), nullable=True)
+    bill_date: Mapped[date] = mapped_column(Date)
+    transport: Mapped[Decimal] = mapped_column(Money)
+    labour: Mapped[Decimal] = mapped_column(Money)
+    crates: Mapped[int] = mapped_column(Integer)  # crates received from the supplier
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    created_by: Mapped[uuid.UUID] = mapped_column(UUIDPK)
+
+    items: Mapped[list["SupplierBillItem"]] = relationship(cascade="all, delete-orphan", order_by="SupplierBillItem.position")
+
+    __table_args__ = (Index("ix_supplier_bill_shop_supplier", "shop_id", "supplier_id"),)
+
+
+class SupplierBillItem(Base):
+    __tablename__ = "supplier_bill_item"
+    id: Mapped[uuid.UUID] = pk()
+    shop_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shops.id"))
+    bill_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("supplier_bill.id"), index=True)
+    position: Mapped[int] = mapped_column(Integer)
+    fruit_name: Mapped[str] = mapped_column(String(120))
+    qty: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    unit: Mapped[str] = mapped_column(String(10))  # kg | crate
+    rate: Mapped[Decimal] = mapped_column(Money)
+    amount: Mapped[Decimal] = mapped_column(Money)
+
+
+class BillPhoto(Base):
+    __tablename__ = "bill_photo"
+    id: Mapped[uuid.UUID] = pk()
+    shop_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shops.id"))
+    bill_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("supplier_bill.id"))
+    page: Mapped[int] = mapped_column(Integer)  # 1..5
+    content_type: Mapped[str] = mapped_column(String(20))
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)  # read only when the photo itself is asked for
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    __table_args__ = (UniqueConstraint("bill_id", "page", name="uq_bill_photo_page"), Index("ix_bill_photo_shop", "shop_id"))
+
+
+class SupplierPayment(Base):
+    __tablename__ = "supplier_payment"
+    id: Mapped[uuid.UUID] = pk()
+    shop_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shops.id"))
+    supplier_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("supplier.id"))
+    bill_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("supplier_bill.id"), nullable=True)  # "paid now" with a bill
+    amount: Mapped[Decimal] = mapped_column(Money)
+    mode: Mapped[str] = mapped_column(String(10))  # cash|esewa|khalti|bank|other
+    paid_on: Mapped[date] = mapped_column(Date)
+    note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    slip_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    slip_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    created_by: Mapped[uuid.UUID] = mapped_column(UUIDPK)
+
+    __table_args__ = (Index("ix_supplier_payment_shop_supplier", "shop_id", "supplier_id"),)

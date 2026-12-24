@@ -33,6 +33,7 @@ from .routers import (
     reports,
     signup,
     sms_reset,
+    suppliers,
     account,
     account_delete,
     billing,
@@ -109,6 +110,7 @@ api = APIRouter(prefix="/api")
 for module in (
     auth, users, entries, customers, corrections, fruit_names, khata, reports, settings_router, export,
     bills, admin, admin_security, public, feedback, signup, sms_reset, account, account_delete, billing,
+    suppliers,
 ):
     api.include_router(module.router)
 

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from .ledger import audit
 from .models import (
     AuditLog,
+    BillPhoto,
     Customer,
     EmailVerification,
     Feedback,
@@ -22,6 +23,10 @@ from .models import (
     SecurityFlag,
     Shop,
     SubscriptionPayment,
+    Supplier,
+    SupplierBill,
+    SupplierBillItem,
+    SupplierPayment,
     User,
     UserSession,
 )
@@ -38,6 +43,8 @@ def delete_shop_data(db: Session, shop: Shop, action: str, by: str) -> str:
     db.execute(delete(EmailVerification).where(EmailVerification.user_id.in_(user_ids)))
     db.execute(delete(PasswordReset).where(PasswordReset.user_id.in_(user_ids)))
     db.execute(delete(UserSession).where(UserSession.user_id.in_(user_ids)))
+    for model in (SupplierPayment, BillPhoto, SupplierBillItem, SupplierBill, Supplier):
+        db.execute(delete(model).where(model.shop_id == sid))
     for model in (Feedback, Payment, Sale, Customer, FruitName, SubscriptionPayment, PaymentClaim, User, Invite, SecurityEvent, SecurityFlag, AuditLog):
         db.execute(delete(model).where(model.shop_id == sid))
     db.execute(delete(Shop).where(Shop.id == sid))
