@@ -47,7 +47,12 @@ export default function SuppliersPage() {
       <KhataSwitch on="suppliers" />
 
       <section className="card border-l-4 border-l-gold">
-        <span className="block text-sm text-muted">{t("supYouOweLabel")}</span>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm text-muted">{t("supYouOweLabel")}</span>
+          <Link to="/suppliers/shelf" className="inline-flex min-h-touch items-center text-sm font-semibold text-brand underline">
+            {t("supShelf")}{data.photo_count > 0 && ` (${f.digits(data.photo_count)})`}
+          </Link>
+        </div>
         <span className="money block text-3xl text-warn">{f.money(toPay)}</span>
         {toPay + paid > 0 && (
           <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-warntint" aria-hidden="true">

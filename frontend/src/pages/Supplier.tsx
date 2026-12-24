@@ -4,6 +4,7 @@ import BillList, { PendingPayments } from "../components/BillList";
 import { IconBack } from "../components/icons";
 import { ErrorBox, Spinner } from "../components/ui";
 import { useFmt } from "../lib/format";
+import { photoSrc } from "../lib/supplierBills";
 import { useSupplier, type SupplierDetail } from "../lib/suppliers";
 
 export default function SupplierPage() {
@@ -56,6 +57,25 @@ export default function SupplierPage() {
         <Link to={`/suppliers/bills/new?supplier=${data.id}`} className="btn-secondary flex-1">+ {t("supAddBill")}</Link>
         <Link to={`/suppliers/${data.id}/pay`} className="btn-primary flex-1">{t("supPay")}</Link>
       </div>
+
+      {data.photo_count > 0 && (
+        <section>
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="sec-title pl-1">{t("supPhotos", { n: f.digits(data.photo_count) })}</h2>
+            <Link to={`/suppliers/shelf?f=${data.id}`} className="inline-flex min-h-touch items-center text-sm font-semibold text-brand underline">{t("supSeeAll")}</Link>
+          </div>
+          <div className="flex gap-2 overflow-x-auto">
+            {[...data.timeline].reverse().map((r) =>
+              r.type === "bill" && r.photos.length > 0 ? (
+                <Link key={r.id} to={`/suppliers/bills/${r.id}/photos`} className="w-20 shrink-0 text-center text-xs text-muted">
+                  <img src={photoSrc(r.photos[0])} loading="lazy" alt="" className="h-24 w-20 rounded-xl bg-tint object-cover ring-1 ring-line" />
+                  {f.dateShort(r.bill_date)}
+                </Link>
+              ) : null,
+            )}
+          </div>
+        </section>
+      )}
 
       {months.length === 0 && <p className="card muted text-center">{t("supNoBill")}</p>}
       {months.map((m) => (

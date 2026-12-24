@@ -632,6 +632,17 @@ export const en = {
   supDeletePaymentAsk: "Delete this payment?",
   supDeletePaymentNote: "{{amount}} will be added back to what you owe.",
   supDeletePaymentOffline: "Connect to the internet to delete this payment.",
+  supShelf: "Bill shelf",
+  supShelfSearch: "Search supplier or fruit",
+  supNoPhotos: "No bill photos here.",
+  supSeeAll: "See all",
+  supPageOf: "Page {{n}} of {{total}}",
+  supZoom: "Zoom",
+  supPrev: "Prev",
+  supNext: "Next",
+  supShare: "Share",
+  supDeletePhotoAsk: "Delete this photo?",
+  supPhotoOffline: "Connect to the internet to see this photo.",
 };
 
 export type Messages = typeof en;
