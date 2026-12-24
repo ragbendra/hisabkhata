@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { useFmt } from "../lib/format";
 import { useOnline } from "../lib/queries";
-import { discardBill, retryBill, useBills, type Bill } from "../lib/supplierBills";
+import { discardBill, retryBill, useBills, usePendingPayments, type Bill } from "../lib/supplierBills";
 
 /** Bills that need attention: still uploading, refused, or (with showNeeds) missing details. */
 export default function BillList({ supplierId, showNeeds }: { supplierId?: string; showNeeds?: boolean }) {
@@ -40,6 +40,32 @@ export default function BillList({ supplierId, showNeeds }: { supplierId?: strin
                 <button className="btn-secondary" onClick={() => void discardBill(b.id)}>{t("discard")}</button>
               </div>
             </div>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** Payments and slip photos of one supplier that have not reached the server yet. */
+export function PendingPayments({ supplierId }: { supplierId: string }) {
+  const { t } = useTranslation();
+  const f = useFmt();
+  const online = useOnline();
+  return (
+    <>
+      {usePendingPayments(supplierId).map((p) => (
+        <div key={p.id} className="card border-l-4 border-l-gold" role="status">
+          <p className="font-semibold">{t("supPaid")} {p.amount > 0 && f.money(p.amount)}</p>
+          <p className="text-[13px] text-warn">{p.failed ? t("supFailed") : p.sending && online ? t("supUploading") : t("supWaiting")}</p>
+          {p.failed && (
+            <>
+              <p className="text-sm text-warn">{p.error}</p>
+              <div className="mt-2 flex gap-2">
+                <button className="btn-secondary" onClick={() => void retryBill(p.id)}>{t("retry")}</button>
+                <button className="btn-secondary" onClick={() => void discardBill(p.id)}>{t("discard")}</button>
+              </div>
+            </>
           )}
         </div>
       ))}

@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
-import BillList from "../components/BillList";
+import BillList, { PendingPayments } from "../components/BillList";
 import { IconBack } from "../components/icons";
 import { ErrorBox, Spinner } from "../components/ui";
 import { useFmt } from "../lib/format";
@@ -44,6 +44,7 @@ export default function SupplierPage() {
       </div>
 
       <BillList supplierId={data.id} />
+      <PendingPayments supplierId={data.id} />
 
       <section className="card bg-warntint text-warn">
         <span className="block text-sm">{balance < 0 ? t("supAdvance") : balance > 0 ? t("supToPay") : t("supPaid")}</span>
@@ -51,7 +52,10 @@ export default function SupplierPage() {
         {data.oldest_unpaid_date && <span className="block text-sm">{t("supOldest", { date: f.date(data.oldest_unpaid_date) })}</span>}
       </section>
 
-      <Link to={`/suppliers/bills/new?supplier=${data.id}`} className="btn-primary w-full">+ {t("supAddBill")}</Link>
+      <div className="flex gap-2">
+        <Link to={`/suppliers/bills/new?supplier=${data.id}`} className="btn-secondary flex-1">+ {t("supAddBill")}</Link>
+        <Link to={`/suppliers/${data.id}/pay`} className="btn-primary flex-1">{t("supPay")}</Link>
+      </div>
 
       {months.length === 0 && <p className="card muted text-center">{t("supNoBill")}</p>}
       {months.map((m) => (
@@ -61,14 +65,14 @@ export default function SupplierPage() {
             {m.rows.map((row) => {
               if (row.type === "payment")
                 return (
-                  <div key={row.id} className="card flex items-center justify-between gap-3 !bg-bg">
+                  <Link key={row.id} to={`/suppliers/${data.id}/payments/${row.id}`} className="card flex items-center justify-between gap-3 !bg-bg">
                     <span className="min-w-0">
                       <span className="block font-semibold">{t("supPaid")} {f.money(row.amount)}</span>
                       <span className="muted block">{f.date(row.paid_on)} · {t(`mode_${row.mode}`)}</span>
                       {row.note && <span className="muted block break-words">{row.note}</span>}
                     </span>
                     <span className="shrink-0 text-right text-xs font-medium text-warn">{t("supBal")}: {running(row.balance_after)}</span>
-                  </div>
+                  </Link>
                 );
               const unpaid = parseFloat(row.to_pay ?? "0") > 0;
               const more = row.items.length - 1;

@@ -42,6 +42,7 @@ export interface SupplierPaymentLine extends Line {
   mode: string;
   paid_on: string;
   note: string | null;
+  has_slip: boolean;
 }
 
 export type SupplierDetail = SupplierTotals & { timeline: (SupplierBillLine | SupplierPaymentLine)[] };

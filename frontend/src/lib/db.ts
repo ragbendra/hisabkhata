@@ -14,11 +14,11 @@ export interface OutboxRow {
   error?: string;
 }
 
-/** A supplier bill change waiting to be sent. Kept apart so customer balances never see it. */
+/** A supplier bill or payment change waiting to be sent. Kept apart so customer balances never see it. */
 export interface SupplierRow {
   id: string;
-  billId: string;
-  kind: "supplier" | "bill" | "photo";
+  billId: string; // for payment rows: the payment's id
+  kind: "supplier" | "bill" | "photo" | "payment" | "slip";
   method: "POST" | "PATCH" | "PUT" | "DELETE";
   path: string;
   body?: unknown;

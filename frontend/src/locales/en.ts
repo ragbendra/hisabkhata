@@ -618,6 +618,20 @@ export const en = {
   supWaiting: "Waiting for signal to upload",
   supFailed: "Upload failed",
   supFillIn: "Fill in",
+  supPay: "Pay",
+  supPayTitle: "Pay supplier",
+  supPayAmount: "Amount paying now",
+  supBalanceAfter: "Balance after payment",
+  supNote: "Note (optional)",
+  supSlip: "Payment slip photo (optional)",
+  supOldestFirst: "Applied to the oldest bills first.",
+  supConfirmPay: "Confirm payment",
+  supPaymentSaved: "Payment saved",
+  supEditPayment: "Edit payment",
+  supDeletePayment: "Delete payment",
+  supDeletePaymentAsk: "Delete this payment?",
+  supDeletePaymentNote: "{{amount}} will be added back to what you owe.",
+  supDeletePaymentOffline: "Connect to the internet to delete this payment.",
 };
 
 export type Messages = typeof en;
